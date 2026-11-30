@@ -9,8 +9,8 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.media.ExifInterface
@@ -22,8 +22,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 enum class ImageFilterPreset(val displayName: String) {
     ORIGINAL("Original"),
@@ -45,8 +50,11 @@ enum class ImageFilterPreset(val displayName: String) {
 enum class BrushStyle(val label: String) {
     PEN("Pen"),
     MARKER("Marker"),
-    BRUSH("Brush"),
-    NEON("Neon")
+    NEON("Neon"),
+    PIXELATE("Blur"),
+    ARROW("Arrow"),
+    RECT("Box"),
+    CIRCLE("Circle")
 }
 
 enum class EditorTextFont(val label: String) {
@@ -58,15 +66,24 @@ enum class EditorTextFont(val label: String) {
     POSTER("Poster")
 }
 
+enum class EditorTextAlign(val label: String) {
+    LEFT("Left"),
+    CENTER("Center"),
+    RIGHT("Right")
+}
+
 data class TextOverlay(
     val id: Long,
     val text: String,
     val xFraction: Float = 0.5f,
     val yFraction: Float = 0.5f,
     val scale: Float = 1f,
+    val rotationDegrees: Float = 0f,
     val color: Color = Color(0xFF111111),
     val fillColor: Color? = null,
     val borderColor: Color? = null,
+    val hasShadow: Boolean = true,
+    val align: EditorTextAlign = EditorTextAlign.CENTER,
     val font: EditorTextFont = EditorTextFont.MODERN
 )
 
@@ -75,8 +92,9 @@ enum class CropAspectRatio(val label: String, val ratio: Float?) {
     SQUARE("1:1", 1f),
     PORTRAIT_4_5("4:5", 4f / 5f),
     LANDSCAPE_16_9("16:9", 16f / 9f),
+    STORY_9_16("9:16", 9f / 16f),
     CLASSIC_4_3("4:3", 4f / 3f),
-    STORY_9_16("9:16", 9f / 16f)
+    PHOTO_3_2("3:2", 3f / 2f)
 }
 
 data class DrawStroke(
@@ -89,9 +107,13 @@ data class DrawStroke(
 data class ImageEditState(
     val brightness: Float = 0f,     // -1f..1f
     val contrast: Float = 0f,       // -1f..1f
+    val highlights: Float = 0f,     // -1f..1f
+    val shadows: Float = 0f,        // -1f..1f
     val saturation: Float = 0f,     // -1f..1f
+    val vibrance: Float = 0f,       // -1f..1f
     val warmth: Float = 0f,         // -1f..1f
     val tint: Float = 0f,           // -1f..1f
+    val sharpness: Float = 0f,      // 0f..1f
     val fade: Float = 0f,           // 0f..1f
     val vignette: Float = 0f,       // 0f..1f
     val preset: ImageFilterPreset = ImageFilterPreset.ORIGINAL,
@@ -112,8 +134,9 @@ data class ImageEditState(
     val cornerRadiusFraction: Float = 0f
 ) {
     val hasChanges: Boolean
-        get() = brightness != 0f || contrast != 0f || saturation != 0f ||
-            warmth != 0f || tint != 0f || fade != 0f || vignette != 0f ||
+        get() = brightness != 0f || contrast != 0f || highlights != 0f || shadows != 0f ||
+            saturation != 0f || vibrance != 0f || warmth != 0f || tint != 0f ||
+            sharpness > 0.01f || fade != 0f || vignette != 0f ||
             preset != ImageFilterPreset.ORIGINAL ||
             rotationQuarterTurns % 4 != 0 || straightenDegrees != 0f ||
             flipHorizontal || flipVertical ||
@@ -124,10 +147,24 @@ data class ImageEditState(
 
 object ImageEditEngine {
 
+    /**
+     * Computes the minimum zoom scale needed so straightening by [degrees] never reveals
+     * empty black triangle corners inside a [width] x [height] frame.
+     */
+    fun computeStraightenFillScale(width: Float, height: Float, degrees: Float): Float {
+        if (abs(degrees) < 0.05f || width <= 0f || height <= 0f) return 1f
+        val rad = abs(degrees) * (PI / 180.0)
+        val cosA = cos(rad).toFloat()
+        val sinA = sin(rad).toFloat()
+        val scaleW = (width * cosA + height * sinA) / width
+        val scaleH = (width * sinA + height * cosA) / height
+        return max(scaleW, scaleH).coerceIn(1f, 2.2f)
+    }
+
     fun buildAndroidColorMatrix(state: ImageEditState): ColorMatrix {
         val result = ColorMatrix()
 
-        // 1. Preset matrix (blended with identity by presetIntensity)
+        // 1. Preset matrix blended by presetIntensity
         val presetRaw = presetMatrixArray(state.preset)
         if (state.preset != ImageFilterPreset.ORIGINAL && state.presetIntensity > 0f) {
             val blended = FloatArray(20)
@@ -144,17 +181,20 @@ object ImageEditEngine {
             result.postConcat(ColorMatrix(blended))
         }
 
-        // 2. Saturation (-1..1 -> 0..2)
-        if (state.saturation != 0f) {
+        // 2. Saturation + Vibrance
+        val combinedSat = (1f + state.saturation + state.vibrance * 0.55f).coerceIn(0f, 2.2f)
+        if (abs(combinedSat - 1f) > 0.001f) {
             val satMatrix = ColorMatrix()
-            satMatrix.setSaturation((1f + state.saturation).coerceIn(0f, 2f))
+            satMatrix.setSaturation(combinedSat)
             result.postConcat(satMatrix)
         }
 
-        // 3. Contrast (-1..1 -> 0.3..1.9) + Brightness (-1..1 -> -90..90) + Fade (0..1)
-        val contrastScale = (1f + state.contrast * 0.7f).coerceIn(0.3f, 1.9f)
+        // 3. Contrast + Highlights + Shadows + Brightness + Fade
+        val highlightGain = state.highlights * 0.14f
+        val shadowLift = state.shadows * 34f
+        val contrastScale = (1f + state.contrast * 0.7f + highlightGain - state.shadows * 0.12f).coerceIn(0.3f, 2.0f)
         val contrastTranslate = (-0.5f * contrastScale + 0.5f) * 255f
-        val brightOffset = state.brightness * 90f
+        val brightOffset = state.brightness * 88f + state.highlights * 14f + shadowLift
         val fadeLift = state.fade * 38f
         val fadeScale = 1f - state.fade * 0.16f
 
@@ -179,90 +219,20 @@ object ImageEditEngine {
     }
 
     private fun presetMatrixArray(preset: ImageFilterPreset): FloatArray = when (preset) {
-        ImageFilterPreset.ORIGINAL -> floatArrayOf(
-            1f, 0f, 0f, 0f, 0f,
-            0f, 1f, 0f, 0f, 0f,
-            0f, 0f, 1f, 0f, 0f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.VIVID -> floatArrayOf(
-            1.22f, -0.06f, -0.06f, 0f, 6f,
-            -0.06f, 1.22f, -0.06f, 0f, 6f,
-            -0.06f, -0.06f, 1.24f, 0f, 6f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.WARM_FILM -> floatArrayOf(
-            1.14f, 0.04f, -0.02f, 0f, 12f,
-            0.02f, 1.05f, -0.02f, 0f, 6f,
-            -0.04f, -0.02f, 0.88f, 0f, -4f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.NOIR -> floatArrayOf(
-            0.34f, 0.58f, 0.18f, 0f, -14f,
-            0.34f, 0.58f, 0.18f, 0f, -14f,
-            0.34f, 0.58f, 0.18f, 0f, -14f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.GOLDEN_HOUR -> floatArrayOf(
-            1.22f, 0.08f, -0.05f, 0f, 14f,
-            0.04f, 1.06f, -0.04f, 0f, 4f,
-            -0.06f, -0.04f, 0.80f, 0f, -8f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.ARCTIC -> floatArrayOf(
-            0.88f, 0.02f, 0.08f, 0f, -4f,
-            0.02f, 1.02f, 0.08f, 0f, 4f,
-            0.04f, 0.08f, 1.20f, 0f, 12f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.MATTE -> floatArrayOf(
-            0.90f, 0.02f, 0.02f, 0f, 22f,
-            0.02f, 0.90f, 0.02f, 0f, 22f,
-            0.02f, 0.02f, 0.88f, 0f, 24f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.CYBER -> floatArrayOf(
-            1.10f, -0.08f, 0.18f, 0f, -4f,
-            -0.05f, 1.05f, 0.12f, 0f, 2f,
-            0.12f, 0.14f, 1.28f, 0f, 8f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.SEPIA_LUXE -> floatArrayOf(
-            0.44f, 0.72f, 0.18f, 0f, 10f,
-            0.34f, 0.62f, 0.14f, 0f, 4f,
-            0.22f, 0.44f, 0.12f, 0f, -6f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.CRISP -> floatArrayOf(
-            1.18f, -0.05f, -0.05f, 0f, -6f,
-            -0.05f, 1.18f, -0.05f, 0f, -6f,
-            -0.05f, -0.05f, 1.18f, 0f, -6f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.MOODY_DARK -> floatArrayOf(
-            0.85f, 0.04f, 0.04f, 0f, -18f,
-            0.02f, 0.86f, 0.04f, 0f, -16f,
-            0.04f, 0.06f, 0.94f, 0f, -10f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.PASTEL -> floatArrayOf(
-            0.94f, 0.06f, 0.06f, 0f, 24f,
-            0.06f, 0.94f, 0.06f, 0f, 22f,
-            0.06f, 0.06f, 0.98f, 0f, 26f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.DRAMATIC -> floatArrayOf(
-            1.35f, -0.10f, -0.10f, 0f, -18f,
-            -0.10f, 1.32f, -0.10f, 0f, -18f,
-            -0.10f, -0.10f, 1.35f, 0f, -16f,
-            0f, 0f, 0f, 1f, 0f
-        )
-        ImageFilterPreset.RETRO_90S -> floatArrayOf(
-            1.08f, 0.06f, -0.04f, 0f, 12f,
-            0.02f, 1.02f, 0.02f, 0f, 8f,
-            -0.02f, 0.08f, 0.86f, 0f, 10f,
-            0f, 0f, 0f, 1f, 0f
-        )
+        ImageFilterPreset.ORIGINAL -> floatArrayOf(1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.VIVID -> floatArrayOf(1.22f, -0.06f, -0.06f, 0f, 6f, -0.06f, 1.22f, -0.06f, 0f, 6f, -0.06f, -0.06f, 1.24f, 0f, 6f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.WARM_FILM -> floatArrayOf(1.14f, 0.04f, -0.02f, 0f, 12f, 0.02f, 1.05f, -0.02f, 0f, 6f, -0.04f, -0.02f, 0.88f, 0f, -4f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.NOIR -> floatArrayOf(0.34f, 0.58f, 0.18f, 0f, -14f, 0.34f, 0.58f, 0.18f, 0f, -14f, 0.34f, 0.58f, 0.18f, 0f, -14f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.GOLDEN_HOUR -> floatArrayOf(1.22f, 0.08f, -0.05f, 0f, 14f, 0.04f, 1.06f, -0.04f, 0f, 4f, -0.06f, -0.04f, 0.80f, 0f, -8f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.ARCTIC -> floatArrayOf(0.88f, 0.02f, 0.08f, 0f, -4f, 0.02f, 1.02f, 0.08f, 0f, 4f, 0.04f, 0.08f, 1.20f, 0f, 12f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.MATTE -> floatArrayOf(0.90f, 0.02f, 0.02f, 0f, 22f, 0.02f, 0.90f, 0.02f, 0f, 22f, 0.02f, 0.02f, 0.88f, 0f, 24f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.CYBER -> floatArrayOf(1.10f, -0.08f, 0.18f, 0f, -4f, -0.05f, 1.05f, 0.12f, 0f, 2f, 0.12f, 0.14f, 1.28f, 0f, 8f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.SEPIA_LUXE -> floatArrayOf(0.44f, 0.72f, 0.18f, 0f, 10f, 0.34f, 0.62f, 0.14f, 0f, 4f, 0.22f, 0.44f, 0.12f, 0f, -6f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.CRISP -> floatArrayOf(1.18f, -0.05f, -0.05f, 0f, -6f, -0.05f, 1.18f, -0.05f, 0f, -6f, -0.05f, -0.05f, 1.18f, 0f, -6f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.MOODY_DARK -> floatArrayOf(0.85f, 0.04f, 0.04f, 0f, -18f, 0.02f, 0.86f, 0.04f, 0f, -16f, 0.04f, 0.06f, 0.94f, 0f, -10f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.PASTEL -> floatArrayOf(0.94f, 0.06f, 0.06f, 0f, 24f, 0.06f, 0.94f, 0.06f, 0f, 22f, 0.06f, 0.06f, 0.98f, 0f, 26f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.DRAMATIC -> floatArrayOf(1.35f, -0.10f, -0.10f, 0f, -18f, -0.10f, 1.32f, -0.10f, 0f, -18f, -0.10f, -0.10f, 1.35f, 0f, -16f, 0f, 0f, 0f, 1f, 0f)
+        ImageFilterPreset.RETRO_90S -> floatArrayOf(1.08f, 0.06f, -0.04f, 0f, 12f, 0.02f, 1.02f, 0.02f, 0f, 8f, -0.02f, 0.08f, 0.86f, 0f, 10f, 0f, 0f, 0f, 1f, 0f)
     }
 
     suspend fun loadOrientedBitmap(filePath: String, maxDimension: Int): Bitmap? = withContext(Dispatchers.IO) {
@@ -275,9 +245,7 @@ object ImageEditEngine {
             val w = (rawW * scale).toInt().coerceAtLeast(1)
             val h = (rawH * scale).toInt().coerceAtLeast(1)
             val bgColor = runCatching { android.graphics.Color.parseColor(hex) }.getOrDefault(android.graphics.Color.WHITE)
-            return@withContext Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
-                eraseColor(bgColor)
-            }
+            return@withContext Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(bgColor) }
         }
         val file = File(filePath)
         if (!file.exists()) return@withContext null
@@ -288,9 +256,7 @@ object ImageEditEngine {
 
         var sampleSize = 1
         val maxSide = max(bounds.outWidth, bounds.outHeight)
-        while (maxSide / sampleSize > maxDimension) {
-            sampleSize *= 2
-        }
+        while (maxSide / sampleSize > maxDimension) sampleSize *= 2
 
         val decodeOpts = BitmapFactory.Options().apply {
             inSampleSize = sampleSize
@@ -299,10 +265,7 @@ object ImageEditEngine {
         val decoded = BitmapFactory.decodeFile(filePath, decodeOpts) ?: return@withContext null
 
         val orientation = try {
-            ExifInterface(filePath).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL
-            )
+            ExifInterface(filePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         } catch (_: Exception) {
             ExifInterface.ORIENTATION_NORMAL
         }
@@ -316,9 +279,7 @@ object ImageEditEngine {
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> exifMatrix.postScale(1f, -1f)
         }
 
-        if (exifMatrix.isIdentity) {
-            decoded
-        } else {
+        if (exifMatrix.isIdentity) decoded else {
             val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, exifMatrix, true)
             if (rotated != decoded) decoded.recycle()
             rotated
@@ -338,31 +299,40 @@ object ImageEditEngine {
             val sourceBitmap = loadOrientedBitmap(sourcePath, maxDimension = 4096)
                 ?: error("Unable to decode image")
 
-            // 1. Apply rotation, flip, straighten
-            val transformMatrix = Matrix().apply {
+            // 1. Apply 90° quarter turns & flips first
+            val quarterTurns = ((state.rotationQuarterTurns % 4) + 4) % 4
+            val baseMatrix = Matrix().apply {
                 if (state.flipHorizontal || state.flipVertical) {
-                    postScale(
-                        if (state.flipHorizontal) -1f else 1f,
-                        if (state.flipVertical) -1f else 1f
-                    )
+                    postScale(if (state.flipHorizontal) -1f else 1f, if (state.flipVertical) -1f else 1f)
                 }
-                val totalRot = (state.rotationQuarterTurns * 90f) + state.straightenDegrees
-                if (totalRot != 0f) {
-                    postRotate(totalRot)
-                }
+                if (quarterTurns != 0) postRotate(quarterTurns * 90f)
+            }
+            val oriented = if (baseMatrix.isIdentity) sourceBitmap else {
+                Bitmap.createBitmap(sourceBitmap, 0, 0, sourceBitmap.width, sourceBitmap.height, baseMatrix, true)
+                    .also { if (it != sourceBitmap) sourceBitmap.recycle() }
             }
 
-            val transformed = if (transformMatrix.isIdentity) {
-                sourceBitmap
+            // 2. Apply Straighten with corner-safe auto-zoom so no black triangles ever appear
+            val transformed = if (abs(state.straightenDegrees) > 0.05f) {
+                val w = oriented.width.toFloat()
+                val h = oriented.height.toFloat()
+                val fillScale = computeStraightenFillScale(w, h, state.straightenDegrees)
+                val outBmp = Bitmap.createBitmap(oriented.width, oriented.height, Bitmap.Config.ARGB_8888)
+                val c = Canvas(outBmp)
+                val m = Matrix().apply {
+                    postTranslate(-w / 2f, -h / 2f)
+                    postRotate(state.straightenDegrees)
+                    postScale(fillScale, fillScale)
+                    postTranslate(w / 2f, h / 2f)
+                }
+                c.drawBitmap(oriented, m, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                oriented.recycle()
+                outBmp
             } else {
-                Bitmap.createBitmap(
-                    sourceBitmap, 0, 0, sourceBitmap.width, sourceBitmap.height, transformMatrix, true
-                ).also {
-                    if (it != sourceBitmap) sourceBitmap.recycle()
-                }
+                oriented
             }
 
-            // 2. Apply normalized crop
+            // 3. Apply normalized crop
             val cropX = (state.cropLeft.coerceIn(0f, 0.98f) * transformed.width).toInt()
             val cropY = (state.cropTop.coerceIn(0f, 0.98f) * transformed.height).toInt()
             val cropW = ((state.cropRight - state.cropLeft).coerceIn(0.02f, 1f) * transformed.width).toInt()
@@ -373,15 +343,19 @@ object ImageEditEngine {
             val outputBitmap = Bitmap.createBitmap(cropW.coerceAtLeast(1), cropH.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
             val canvas = Canvas(outputBitmap)
 
-            // 3. Draw with ColorMatrix filter
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 colorFilter = ColorMatrixColorFilter(buildAndroidColorMatrix(state))
             }
-            val srcRect = android.graphics.Rect(cropX, cropY, cropX + cropW, cropY + cropH)
+            val srcRect = Rect(cropX, cropY, cropX + cropW, cropY + cropH)
             val dstRect = RectF(0f, 0f, outputBitmap.width.toFloat(), outputBitmap.height.toFloat())
             canvas.drawBitmap(transformed, srcRect, dstRect, paint)
 
-            // 4. Draw Vignette
+            // 4. Optional Unsharp-Mask Sharpness pass
+            if (state.sharpness > 0.02f) {
+                applyUnsharpMask(outputBitmap, state.sharpness)
+            }
+
+            // 5. Vignette
             if (state.vignette > 0.01f) {
                 val cx = outputBitmap.width / 2f
                 val cy = outputBitmap.height / 2f
@@ -401,7 +375,7 @@ object ImageEditEngine {
                 canvas.drawRect(dstRect, vignettePaint)
             }
 
-            // 5. Draw normalized freehand markup strokes mapped into cropped coordinates
+            // 6. Markup Strokes, Shapes & Privacy Mosaic Pixelation
             if (state.strokes.isNotEmpty()) {
                 val minDim = min(transformed.width, transformed.height).toFloat()
                 val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -411,69 +385,106 @@ object ImageEditEngine {
                 }
                 state.strokes.forEach { stroke ->
                     if (stroke.points.size >= 2) {
-                        val baseWidth = (stroke.strokeWidthFraction * minDim).coerceAtLeast(2f)
-                        val path = Path()
+                        val baseWidth = (stroke.strokeWidthFraction * minDim).coerceAtLeast(3f)
                         val first = stroke.points.first()
-                        path.moveTo(
-                            first.x * transformed.width - cropX,
-                            first.y * transformed.height - cropY
-                        )
-                        for (i in 1 until stroke.points.size) {
-                            val prev = stroke.points[i - 1]
-                            val curr = stroke.points[i]
-                            val px = prev.x * transformed.width - cropX
-                            val py = prev.y * transformed.height - cropY
-                            val cxPt = curr.x * transformed.width - cropX
-                            val cyPt = curr.y * transformed.height - cropY
-                            path.quadTo(px, py, (px + cxPt) / 2f, (py + cyPt) / 2f)
-                        }
                         val last = stroke.points.last()
-                        path.lineTo(
-                            last.x * transformed.width - cropX,
-                            last.y * transformed.height - cropY
-                        )
+                        val sx = first.x * transformed.width - cropX
+                        val sy = first.y * transformed.height - cropY
+                        val ex = last.x * transformed.width - cropX
+                        val ey = last.y * transformed.height - cropY
+
                         when (stroke.style) {
-                            BrushStyle.PEN -> {
+                            BrushStyle.PIXELATE -> {
+                                // Mosaic censor blocks along stroke path
+                                val blockSize = (baseWidth * 1.35f).toInt().coerceAtLeast(12)
+                                val blockPaint = Paint()
+                                stroke.points.forEach { pt ->
+                                    val px = (pt.x * transformed.width - cropX).toInt()
+                                    val py = (pt.y * transformed.height - cropY).toInt()
+                                    val half = (baseWidth * 1.6f).toInt()
+                                    var bx = ((px - half) / blockSize) * blockSize
+                                    while (bx <= px + half) {
+                                        var by = ((py - half) / blockSize) * blockSize
+                                        while (by <= py + half) {
+                                            val sampleX = (bx + blockSize / 2).coerceIn(0, outputBitmap.width - 1)
+                                            val sampleY = (by + blockSize / 2).coerceIn(0, outputBitmap.height - 1)
+                                            blockPaint.color = outputBitmap.getPixel(sampleX, sampleY)
+                                            canvas.drawRect(
+                                                bx.toFloat(),
+                                                by.toFloat(),
+                                                (bx + blockSize).toFloat(),
+                                                (by + blockSize).toFloat(),
+                                                blockPaint
+                                            )
+                                            by += blockSize
+                                        }
+                                        bx += blockSize
+                                    }
+                                }
+                            }
+
+                            BrushStyle.ARROW -> {
                                 strokePaint.color = stroke.color.toArgb()
                                 strokePaint.strokeWidth = baseWidth
-                                canvas.drawPath(path, strokePaint)
+                                canvas.drawLine(sx, sy, ex, ey, strokePaint)
+                                val angle = atan2((ey - sy).toDouble(), (ex - sx).toDouble())
+                                val headLen = baseWidth * 3.4f
+                                val a1 = angle - Math.PI / 6.0
+                                val a2 = angle + Math.PI / 6.0
+                                canvas.drawLine(ex, ey, (ex - headLen * cos(a1)).toFloat(), (ey - headLen * sin(a1)).toFloat(), strokePaint)
+                                canvas.drawLine(ex, ey, (ex - headLen * cos(a2)).toFloat(), (ey - headLen * sin(a2)).toFloat(), strokePaint)
                             }
-                            BrushStyle.MARKER -> {
-                                strokePaint.color = stroke.color.copy(alpha = 0.40f).toArgb()
-                                strokePaint.strokeWidth = baseWidth * 2.2f
-                                canvas.drawPath(path, strokePaint)
+
+                            BrushStyle.RECT -> {
+                                strokePaint.color = stroke.color.toArgb()
+                                strokePaint.strokeWidth = baseWidth
+                                val r = RectF(min(sx, ex), min(sy, ey), max(sx, ex), max(sy, ey))
+                                canvas.drawRoundRect(r, baseWidth * 1.2f, baseWidth * 1.2f, strokePaint)
                             }
-                            BrushStyle.BRUSH -> {
-                                strokePaint.color = stroke.color.copy(alpha = 0.28f).toArgb()
-                                strokePaint.strokeWidth = baseWidth * 2.4f
-                                canvas.drawPath(path, strokePaint)
-                                strokePaint.color = stroke.color.copy(alpha = 0.85f).toArgb()
-                                strokePaint.strokeWidth = baseWidth * 1.45f
-                                canvas.drawPath(path, strokePaint)
+
+                            BrushStyle.CIRCLE -> {
+                                strokePaint.color = stroke.color.toArgb()
+                                strokePaint.strokeWidth = baseWidth
+                                val r = RectF(min(sx, ex), min(sy, ey), max(sx, ex), max(sy, ey))
+                                canvas.drawOval(r, strokePaint)
                             }
-                            BrushStyle.NEON -> {
-                                strokePaint.color = stroke.color.copy(alpha = 0.36f).toArgb()
-                                strokePaint.strokeWidth = baseWidth * 2.6f
-                                canvas.drawPath(path, strokePaint)
-                                strokePaint.color = android.graphics.Color.WHITE
-                                strokePaint.strokeWidth = (baseWidth * 0.75f).coerceAtLeast(2f)
-                                canvas.drawPath(path, strokePaint)
+
+                            BrushStyle.PEN, BrushStyle.MARKER, BrushStyle.NEON -> {
+                                val path = buildSmoothPath(stroke.points, transformed.width.toFloat(), transformed.height.toFloat(), cropX.toFloat(), cropY.toFloat())
+                                when (stroke.style) {
+                                    BrushStyle.PEN -> {
+                                        strokePaint.color = stroke.color.toArgb()
+                                        strokePaint.strokeWidth = baseWidth
+                                        canvas.drawPath(path, strokePaint)
+                                    }
+                                    BrushStyle.MARKER -> {
+                                        strokePaint.color = stroke.color.copy(alpha = 0.42f).toArgb()
+                                        strokePaint.strokeWidth = baseWidth * 2.2f
+                                        canvas.drawPath(path, strokePaint)
+                                    }
+                                    BrushStyle.NEON -> {
+                                        strokePaint.color = stroke.color.copy(alpha = 0.38f).toArgb()
+                                        strokePaint.strokeWidth = baseWidth * 2.6f
+                                        canvas.drawPath(path, strokePaint)
+                                        strokePaint.color = android.graphics.Color.WHITE
+                                        strokePaint.strokeWidth = (baseWidth * 0.75f).coerceAtLeast(2f)
+                                        canvas.drawPath(path, strokePaint)
+                                    }
+                                    else -> Unit
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 5b. Draw Text Overlays
+            // 7. Text Overlays (with Rotation, Shadow & Alignment)
             if (state.textOverlays.isNotEmpty()) {
                 val minOutDim = min(outputBitmap.width, outputBitmap.height).toFloat()
-                val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    textAlign = Paint.Align.CENTER
-                }
+                val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
                 val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                }
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
                 state.textOverlays.forEach { overlay ->
                     if (overlay.text.isNotBlank()) {
                         textPaint.typeface = when (overlay.font) {
@@ -487,21 +498,38 @@ object ImageEditEngine {
                         textPaint.letterSpacing = if (overlay.font == EditorTextFont.POSTER) 0.14f else 0f
                         textPaint.textSize = (minOutDim * 0.065f * overlay.scale).coerceAtLeast(18f)
                         textPaint.color = overlay.color.toArgb()
+                        textPaint.textAlign = when (overlay.align) {
+                            EditorTextAlign.LEFT -> Paint.Align.LEFT
+                            EditorTextAlign.CENTER -> Paint.Align.CENTER
+                            EditorTextAlign.RIGHT -> Paint.Align.RIGHT
+                        }
+                        if (overlay.hasShadow && overlay.fillColor == null) {
+                            textPaint.setShadowLayer(textPaint.textSize * 0.14f, 0f, textPaint.textSize * 0.06f, android.graphics.Color.argb(170, 0, 0, 0))
+                        } else {
+                            textPaint.clearShadowLayer()
+                        }
 
                         val renderedText = if (overlay.font == EditorTextFont.POSTER) overlay.text.uppercase() else overlay.text
-                        val tx = (overlay.xFraction * transformed.width - cropX)
-                        val ty = (overlay.yFraction * transformed.height - cropY)
+                        val lines = renderedText.split("\n")
+                        val tx = overlay.xFraction * transformed.width - cropX
+                        val ty = overlay.yFraction * transformed.height - cropY
                         val fm = textPaint.fontMetrics
-                        val textH = fm.descent - fm.ascent
-                        val textW = textPaint.measureText(renderedText)
+                        val lineH = fm.descent - fm.ascent
+                        val totalH = lineH * lines.size
+                        val maxLineW = lines.maxOf { textPaint.measureText(it) }
+
+                        canvas.save()
+                        if (abs(overlay.rotationDegrees) > 0.1f) {
+                            canvas.rotate(overlay.rotationDegrees, tx, ty)
+                        }
 
                         val padX = textPaint.textSize * 0.45f
                         val padY = textPaint.textSize * 0.28f
                         val boxRect = RectF(
-                            tx - textW / 2f - padX,
-                            ty - textH / 2f - padY,
-                            tx + textW / 2f + padX,
-                            ty + textH / 2f + padY
+                            tx - maxLineW / 2f - padX,
+                            ty - totalH / 2f - padY,
+                            tx + maxLineW / 2f + padX,
+                            ty + totalH / 2f + padY
                         )
                         val radius = textPaint.textSize * 0.36f
                         overlay.fillColor?.let { fill ->
@@ -514,15 +542,24 @@ object ImageEditEngine {
                             canvas.drawRoundRect(boxRect, radius, radius, borderPaint)
                         }
 
-                        val baselineY = ty - (fm.ascent + fm.descent) / 2f
-                        canvas.drawText(renderedText, tx, baselineY, textPaint)
+                        val drawX = when (overlay.align) {
+                            EditorTextAlign.LEFT -> tx - maxLineW / 2f
+                            EditorTextAlign.CENTER -> tx
+                            EditorTextAlign.RIGHT -> tx + maxLineW / 2f
+                        }
+                        lines.forEachIndexed { idx, line ->
+                            val lineCenterY = ty - totalH / 2f + lineH * (idx + 0.5f)
+                            val baselineY = lineCenterY - (fm.ascent + fm.descent) / 2f
+                            canvas.drawText(line, drawX, baselineY, textPaint)
+                        }
+                        canvas.restore()
                     }
                 }
             }
 
             if (transformed != outputBitmap) transformed.recycle()
 
-            // 5c. Apply Frame / Border & Rounded Corners if configured
+            // 8. Frame / Border & Rounded Corners
             val finalBitmap = if (state.framePaddingFraction > 0.001f || state.cornerRadiusFraction > 0.001f) {
                 val minOutDim = min(outputBitmap.width, outputBitmap.height).toFloat()
                 val padPx = (state.framePaddingFraction * minOutDim).toInt()
@@ -540,9 +577,7 @@ object ImageEditEngine {
                 )
                 val cornerPx = state.cornerRadiusFraction * minOutDim * 0.25f
                 if (cornerPx > 1f) {
-                    val clipPath = Path().apply {
-                        addRoundRect(innerRect, cornerPx, cornerPx, Path.Direction.CW)
-                    }
+                    val clipPath = Path().apply { addRoundRect(innerRect, cornerPx, cornerPx, Path.Direction.CW) }
                     fCanvas.save()
                     fCanvas.clipPath(clipPath)
                     fCanvas.drawBitmap(outputBitmap, padPx.toFloat(), padPx.toFloat(), null)
@@ -556,7 +591,7 @@ object ImageEditEngine {
                 outputBitmap
             }
 
-            // 6. Write to destination file
+            // 9. Write Output File
             val isBlankInput = sourcePath.isBlank() || sourcePath.startsWith("blank:")
             val sourceFile = if (isBlankInput) File("canvas.png") else File(sourcePath)
             val ext = sourceFile.extension.lowercase()
@@ -566,15 +601,14 @@ object ImageEditEngine {
             } else {
                 val parentDir = customOutputDir?.apply { if (!exists()) mkdirs() }
                     ?: (if (!isBlankInput) {
-                        sourceFile.parentFile?.takeIf {
-                            !it.absolutePath.startsWith(context.cacheDir.absolutePath)
-                        }
+                        sourceFile.parentFile?.takeIf { !it.absolutePath.startsWith(context.cacheDir.absolutePath) }
                     } else null)
                     ?: android.os.Environment.getExternalStoragePublicDirectory(
                         android.os.Environment.DIRECTORY_PICTURES
                     ).apply { if (!exists()) mkdirs() }
                 val rawBase = customFileName?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: if (isBlankInput) "Filate_Canvas_${System.currentTimeMillis() % 100000}" else "${sourceFile.nameWithoutExtension.removeSuffix("_edited")}_edited_${System.currentTimeMillis() % 100000}"
+                    ?: if (isBlankInput) "Filate_Canvas_${System.currentTimeMillis() % 100000}"
+                    else "${sourceFile.nameWithoutExtension.removeSuffix("_edited")}_edited_${System.currentTimeMillis() % 100000}"
                 val cleanBase = rawBase.removeSuffix(".jpg").removeSuffix(".jpeg").removeSuffix(".png")
                 val outExt = if (isPng) "png" else "jpg"
                 File(parentDir, "$cleanBase.$outExt")
@@ -590,5 +624,56 @@ object ImageEditEngine {
             MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
             outFile
         }
+    }
+
+    private fun buildSmoothPath(
+        points: List<Offset>,
+        w: Float,
+        h: Float,
+        cropX: Float,
+        cropY: Float
+    ): Path {
+        val path = Path()
+        val first = points.first()
+        path.moveTo(first.x * w - cropX, first.y * h - cropY)
+        for (i in 1 until points.size) {
+            val prev = points[i - 1]
+            val curr = points[i]
+            val px = prev.x * w - cropX
+            val py = prev.y * h - cropY
+            val cxPt = curr.x * w - cropX
+            val cyPt = curr.y * h - cropY
+            path.quadTo(px, py, (px + cxPt) / 2f, (py + cyPt) / 2f)
+        }
+        val last = points.last()
+        path.lineTo(last.x * w - cropX, last.y * h - cropY)
+        return path
+    }
+
+    private fun applyUnsharpMask(bitmap: Bitmap, amount: Float) {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w < 3 || h < 3) return
+        val blurred = Bitmap.createScaledBitmap(
+            Bitmap.createScaledBitmap(bitmap, (w / 2).coerceAtLeast(1), (h / 2).coerceAtLeast(1), true),
+            w, h, true
+        )
+        val origPixels = IntArray(w * h)
+        val blurPixels = IntArray(w * h)
+        bitmap.getPixels(origPixels, 0, w, 0, 0, w, h)
+        blurred.getPixels(blurPixels, 0, w, 0, 0, w, h)
+        blurred.recycle()
+
+        val gain = amount * 1.1f
+        for (i in origPixels.indices) {
+            val o = origPixels[i]
+            val b = blurPixels[i]
+            val a = (o ushr 24) and 0xFF
+            val r = (((o ushr 16) and 0xFF) + (((o ushr 16) and 0xFF) - ((b ushr 16) and 0xFF)) * gain).toInt().coerceIn(0, 255)
+            val g = (((o ushr 8) and 0xFF) + (((o ushr 8) and 0xFF) - ((b ushr 8) and 0xFF)) * gain).toInt().coerceIn(0, 255)
+            val bl = ((o and 0xFF) + ((o and 0xFF) - (b and 0xFF)) * gain).toInt().coerceIn(0, 255)
+            origPixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or bl
+        }
+        bitmap.setPixels(origPixels, 0, w, 0, 0, w, h)
     }
 }
