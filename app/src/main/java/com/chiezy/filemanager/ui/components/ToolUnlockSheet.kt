@@ -69,9 +69,7 @@ fun ToolUnlockSheet(
     val categoryIcon = when (tool.category) {
         ToolCategory.IMAGE -> Icons.Rounded.Image
         ToolCategory.PDF_DOCS -> Icons.Rounded.PictureAsPdf
-        ToolCategory.TEXT_DATA -> Icons.Rounded.Code
         ToolCategory.AUDIO_VIDEO -> Icons.Rounded.Headphones
-        ToolCategory.ARCHIVE -> Icons.Rounded.FolderZip
         ToolCategory.FILE_UTILITIES -> Icons.Rounded.Build
     }
 

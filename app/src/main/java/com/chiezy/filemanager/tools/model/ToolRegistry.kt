@@ -11,11 +11,8 @@ object ToolRegistry {
     val paidTools: List<AppTool> = allTools.filter { !it.isFreeByDefault }
 
     private val universalFileToolSet = listOf(
-        AppTool.PROTECTED_ZIP,
-        AppTool.HASH_CALCULATOR,
         AppTool.BATCH_RENAMER,
-        AppTool.SECURE_SHREDDER,
-        AppTool.FILE_SIGNATURE_INSPECTOR
+        AppTool.SECURE_SHREDDER
     )
 
     fun toolsByCategory(category: ToolCategory): List<AppTool> {

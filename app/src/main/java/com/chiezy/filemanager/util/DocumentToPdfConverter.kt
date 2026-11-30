@@ -51,9 +51,6 @@ private data class DocParagraph(
 
 object DocumentToPdfConverter {
 
-    private const val PAGE_WIDTH = 595   // A4 width in points (72 dpi)
-    private const val PAGE_HEIGHT = 842  // A4 height in points (72 dpi)
-
     suspend fun convertDocxToPdf(
         context: Context,
         sourceUri: Uri,
@@ -102,69 +99,71 @@ object DocumentToPdfConverter {
         }
     }
 
+    suspend fun convertPptToPdf(
+        context: Context,
+        sourceUri: Uri,
+        outputPdfFile: File,
+        options: DocPdfOptions = DocPdfOptions()
+    ): Result<File> = withContext(Dispatchers.IO) {
+        try {
+            val bytes = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
+                ?: return@withContext Result.failure(IllegalStateException("Cannot open PowerPoint presentation"))
+
+            val isZip = bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
+            val slides = if (isZip) {
+                extractPptxSlides(bytes.inputStream())
+            } else {
+                extractLegacyPptSlides(bytes)
+            }
+
+            if (slides.isEmpty()) {
+                return@withContext Result.failure(IllegalStateException("No readable slide text found in presentation"))
+            }
+
+            renderSlidesToPdf(context, slides, outputPdfFile, options)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     private fun extractDocxParagraphs(inputStream: InputStream): List<DocParagraph> {
         val paragraphs = mutableListOf<DocParagraph>()
         ZipInputStream(inputStream).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
                 if (entry.name == "word/document.xml") {
-                    val factory = XmlPullParserFactory.newInstance()
-                    factory.isNamespaceAware = true
+                    val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = true }
                     val parser = factory.newPullParser()
                     parser.setInput(zis, "UTF-8")
 
                     var eventType = parser.eventType
-                    var currentPara = StringBuilder()
+                    val sb = StringBuilder()
                     var headingLevel = 0
-                    var isBullet = false
-                    var inTextTag = false
 
                     while (eventType != XmlPullParser.END_DOCUMENT) {
                         when (eventType) {
                             XmlPullParser.START_TAG -> {
                                 when (parser.name) {
                                     "p" -> {
-                                        currentPara = StringBuilder()
+                                        sb.setLength(0)
                                         headingLevel = 0
-                                        isBullet = false
                                     }
                                     "pStyle" -> {
-                                        val styleVal = (0 until parser.attributeCount)
-                                            .firstOrNull { parser.getAttributeName(it).equals("val", true) }
-                                            ?.let { parser.getAttributeValue(it).lowercase() }
-                                            ?: ""
-                                        headingLevel = when {
-                                            styleVal.contains("title") || styleVal == "heading1" || styleVal == "h1" -> 1
-                                            styleVal == "heading2" || styleVal == "h2" -> 2
-                                            styleVal.startsWith("heading") || styleVal == "subtitle" -> 3
-                                            else -> 0
-                                        }
+                                        val styleVal = parser.getAttributeValue(null, "val") ?: ""
+                                        if (styleVal.startsWith("Heading1", ignoreCase = true) || styleVal == "1") headingLevel = 1
+                                        else if (styleVal.startsWith("Heading2", ignoreCase = true) || styleVal == "2") headingLevel = 2
+                                        else if (styleVal.startsWith("Heading3", ignoreCase = true) || styleVal == "3") headingLevel = 3
                                     }
-                                    "numPr" -> isBullet = true
-                                    "t" -> inTextTag = true
-                                    "br" -> currentPara.append("\n")
-                                    "tab" -> currentPara.append("    ")
-                                }
-                            }
-                            XmlPullParser.TEXT -> {
-                                if (inTextTag) {
-                                    currentPara.append(parser.text ?: "")
+                                    "t" -> {
+                                        sb.append(parser.nextText())
+                                    }
                                 }
                             }
                             XmlPullParser.END_TAG -> {
-                                when (parser.name) {
-                                    "t" -> inTextTag = false
-                                    "p" -> {
-                                        val line = currentPara.toString().trimEnd()
-                                        if (line.isNotBlank()) {
-                                            paragraphs.add(
-                                                DocParagraph(
-                                                    text = if (isBullet && headingLevel == 0) "•  $line" else line,
-                                                    headingLevel = headingLevel,
-                                                    isBullet = isBullet && headingLevel == 0
-                                                )
-                                            )
-                                        }
+                                if (parser.name == "p") {
+                                    val text = sb.toString().trim()
+                                    if (text.isNotBlank()) {
+                                        paragraphs.add(DocParagraph(text = text, headingLevel = headingLevel))
                                     }
                                 }
                             }
@@ -173,6 +172,7 @@ object DocumentToPdfConverter {
                     }
                     break
                 }
+                zis.closeEntry()
                 entry = zis.nextEntry
             }
         }
@@ -180,33 +180,96 @@ object DocumentToPdfConverter {
     }
 
     private fun extractLegacyDocParagraphs(bytes: ByteArray): List<DocParagraph> {
-        val raw = String(bytes, Charsets.UTF_8)
-        val cleaned = if (raw.startsWith("{\\rtf")) {
-            raw.replace(Regex("\\\\[a-zA-Z]+-?\\d* ?"), "")
-                .replace("{", "")
-                .replace("}", "")
-        } else {
-            val sb = StringBuilder()
-            var run = StringBuilder()
-            for (ch in raw) {
-                if (ch == '\n' || ch == '\r' || ch == '\t' || (ch.code in 32..126) || ch.code >= 160) {
-                    run.append(ch)
+        val cleaned = StringBuilder()
+        var i = 0
+        while (i < bytes.size) {
+            val run = StringBuilder()
+            while (i < bytes.size) {
+                val b = bytes[i].toInt() and 0xFF
+                if (b in 32..126 || b == 10 || b == 13) {
+                    run.append(b.toChar())
+                    i++
                 } else {
-                    if (run.length >= 4) {
-                        sb.append(run).append("\n")
-                    }
-                    run = StringBuilder()
+                    i++
+                    break
                 }
             }
-            if (run.length >= 4) sb.append(run)
-            sb.toString()
+            if (run.length >= 4) cleaned.append(run)
         }
 
-        return cleaned
+        return cleaned.toString()
             .split(Regex("[\\r\\n]+"))
             .map { it.trim() }
             .filter { it.length >= 2 && it.any { c -> c.isLetterOrDigit() } }
             .map { DocParagraph(text = it) }
+    }
+
+    private fun extractPptxSlides(inputStream: InputStream): List<List<DocParagraph>> {
+        val slideEntries = mutableMapOf<String, List<DocParagraph>>()
+        try {
+            val zip = ZipInputStream(inputStream)
+            var entry = zip.nextEntry
+            val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = true }
+
+            while (entry != null) {
+                val entryName = entry.name
+                if (entryName.startsWith("ppt/slides/slide") && entryName.endsWith(".xml")) {
+                    val slideParas = mutableListOf<DocParagraph>()
+                    val parser = factory.newPullParser()
+                    parser.setInput(zip, "UTF-8")
+                    var event = parser.eventType
+                    var currentText = StringBuilder()
+                    var isTitle = false
+
+                    while (event != XmlPullParser.END_DOCUMENT) {
+                        when (event) {
+                            XmlPullParser.START_TAG -> {
+                                if (parser.name == "t") {
+                                    currentText.setLength(0)
+                                } else if (parser.name == "ph") {
+                                    val type = parser.getAttributeValue(null, "type")
+                                    if (type == "title" || type == "ctrTitle") {
+                                        isTitle = true
+                                    }
+                                }
+                            }
+                            XmlPullParser.TEXT -> {
+                                currentText.append(parser.text)
+                            }
+                            XmlPullParser.END_TAG -> {
+                                if (parser.name == "t") {
+                                    val text = currentText.toString().trim()
+                                    if (text.isNotEmpty()) {
+                                        slideParas.add(DocParagraph(text = text, headingLevel = if (isTitle) 1 else 0))
+                                        isTitle = false
+                                    }
+                                }
+                            }
+                        }
+                        event = parser.next()
+                    }
+                    if (slideParas.isNotEmpty()) {
+                        slideEntries[entryName] = slideParas
+                    }
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        } catch (_: Exception) {}
+
+        return slideEntries.entries.sortedBy { e ->
+            e.key.substringAfter("slide").substringBefore(".xml").toIntOrNull() ?: 0
+        }.map { it.value }
+    }
+
+    private fun extractLegacyPptSlides(bytes: ByteArray): List<List<DocParagraph>> {
+        val text = extractLegacyDocParagraphs(bytes).map { it.text }
+        if (text.isEmpty()) return emptyList()
+        return text.chunked(5).map { chunk ->
+            chunk.mapIndexed { idx, line ->
+                DocParagraph(text = line, headingLevel = if (idx == 0) 1 else 0)
+            }
+        }
     }
 
     private fun renderParagraphsToPdf(
@@ -315,6 +378,89 @@ object DocumentToPdfConverter {
             canvas.drawText("Page $pageNumber", pageW / 2f, pageH - 22f, footerPaint)
         }
         pdfDocument.finishPage(page)
+
+        FileOutputStream(outputPdfFile).use { out ->
+            pdfDocument.writeTo(out)
+        }
+        pdfDocument.close()
+
+        MediaScannerConnection.scanFile(
+            context,
+            arrayOf(outputPdfFile.absolutePath),
+            arrayOf("application/pdf"),
+            null
+        )
+
+        return Result.success(outputPdfFile)
+    }
+
+    private fun renderSlidesToPdf(
+        context: Context,
+        slides: List<List<DocParagraph>>,
+        outputPdfFile: File,
+        options: DocPdfOptions
+    ): Result<File> {
+        outputPdfFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
+
+        val pageW = 842
+        val pageH = 595
+        val marginH = 48f
+        val marginV = 42f
+
+        val pdfDocument = PdfDocument()
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0F172A")
+            textSize = 22f
+            typeface = Typeface.create(options.fontFamily.typeface, Typeface.BOLD)
+        }
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#334155")
+            textSize = 14f
+            typeface = Typeface.create(options.fontFamily.typeface, Typeface.NORMAL)
+        }
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.GRAY
+            textSize = 10f
+            textAlign = Paint.Align.CENTER
+        }
+        val cardBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#CBD5E1")
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+        }
+
+        slides.forEachIndexed { slideIdx, slideParas ->
+            val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, slideIdx + 1).create()
+            val page = pdfDocument.startPage(pageInfo)
+            val canvas = page.canvas
+
+            val cardRect = android.graphics.RectF(24f, 20f, pageW - 24f, pageH - 32f)
+            canvas.drawRoundRect(cardRect, 12f, 12f, cardBorderPaint)
+
+            var currentY = marginV + 12f
+            val maxContentW = (pageW - marginH * 2).toInt().coerceAtLeast(100)
+
+            slideParas.forEachIndexed { pIdx, para ->
+                val paint = if (para.headingLevel == 1 || pIdx == 0) titlePaint else bodyPaint
+                val layout = StaticLayout.Builder
+                    .obtain(para.text, 0, para.text.length, paint, maxContentW)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setLineSpacing(2f, 1.25f)
+                    .setIncludePad(false)
+                    .build()
+
+                if (currentY + layout.height <= pageH - marginV - 30f) {
+                    canvas.save()
+                    canvas.translate(marginH, currentY)
+                    layout.draw(canvas)
+                    canvas.restore()
+                    currentY += layout.height + 12f
+                }
+            }
+
+            canvas.drawText("Slide ${slideIdx + 1} of ${slides.size}", pageW / 2f, pageH - 12f, footerPaint)
+            pdfDocument.finishPage(page)
+        }
 
         FileOutputStream(outputPdfFile).use { out ->
             pdfDocument.writeTo(out)

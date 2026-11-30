@@ -373,17 +373,13 @@ private fun ToolDirectoryCard(
 private fun categoryIcon(category: ToolCategory): ImageVector = when (category) {
     ToolCategory.IMAGE -> Icons.Rounded.Image
     ToolCategory.PDF_DOCS -> Icons.Rounded.PictureAsPdf
-    ToolCategory.TEXT_DATA -> Icons.Rounded.Code
     ToolCategory.AUDIO_VIDEO -> Icons.Rounded.Headphones
-    ToolCategory.ARCHIVE -> Icons.Rounded.Archive
     ToolCategory.FILE_UTILITIES -> Icons.Rounded.Build
 }
 
 private fun categoryColor(category: ToolCategory): Color = when (category) {
     ToolCategory.IMAGE -> Color(0xFF8E24AA)
     ToolCategory.PDF_DOCS -> Color(0xFFE53935)
-    ToolCategory.TEXT_DATA -> Color(0xFF0288D1)
     ToolCategory.AUDIO_VIDEO -> Color(0xFFD81B60)
-    ToolCategory.ARCHIVE -> Color(0xFFFF9800)
     ToolCategory.FILE_UTILITIES -> Color(0xFF00897B)
 }

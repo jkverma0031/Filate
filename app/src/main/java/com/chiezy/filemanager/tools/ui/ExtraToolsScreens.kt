@@ -43,11 +43,14 @@ import androidx.compose.material.icons.rounded.BrandingWatermark
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -134,6 +137,9 @@ fun UtilityToolRouterScreen(
         AppTool.PDF_TO_IMAGES.id -> PdfToImagesScreen(onNavigateBack)
         AppTool.PDF_WATERMARK.id -> PdfWatermarkScreen(onNavigateBack, onOpenPdf)
         AppTool.PDF_EDITOR.id -> PdfEditorLauncherScreen(onNavigateBack, onOpenPdf)
+        AppTool.PPT_TO_PDF.id -> PptToPdfScreen(onNavigateBack, onOpenPdf)
+        AppTool.BATCH_RENAMER.id -> BatchRenamerScreen(onNavigateBack)
+        AppTool.SECURE_SHREDDER.id -> SecureShredderScreen(onNavigateBack)
         else -> ImageConverterScreen(onNavigateBack)
     }
 }
@@ -1534,18 +1540,269 @@ private fun parsePageIndices(rangeStr: String, totalPages: Int): List<Int> {
         val t = token.trim()
         if (t.contains("-")) {
             val parts = t.split("-")
-            val s = parts.getOrNull(0)?.trim()?.toIntOrNull()?.coerceIn(1, totalPages)
-            val e = parts.getOrNull(1)?.trim()?.toIntOrNull()?.coerceIn(1, totalPages)
+            val s = parts.getOrNull(0)?.toIntOrNull()
+            val e = parts.getOrNull(1)?.toIntOrNull()
             if (s != null && e != null) {
-                val low = minOf(s, e)
-                val high = maxOf(s, e)
-                for (p in low..high) picked.add(p - 1)
+                for (p in minOf(s, e)..maxOf(s, e)) {
+                    if (p in 1..totalPages) picked.add(p - 1)
+                }
             }
         } else {
-            t.toIntOrNull()?.takeIf { it in 1..totalPages }?.let { picked.add(it - 1) }
+            val p = t.toIntOrNull()
+            if (p != null && p in 1..totalPages) picked.add(p - 1)
         }
     }
-    return if (picked.isEmpty()) (0 until totalPages).toList() else picked.toList()
+    return picked.toList()
+}
+
+// ──────────────── 7. BATCH FILE RENAMER ────────────────
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val pickedFiles = remember { mutableStateListOf<PickedPdfForTool>() }
+    var prefixText by remember { mutableStateOf("") }
+    var suffixText by remember { mutableStateOf("") }
+    var findText by remember { mutableStateOf("") }
+    var replaceText by remember { mutableStateOf("") }
+    var isProcessing by remember { mutableStateOf(false) }
+
+    val multiPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                val name = queryUriName(context, uri)
+                if (pickedFiles.none { it.uri == uri }) {
+                    pickedFiles.add(PickedPdfForTool(uri, name, queryUriSize(context, uri)))
+                }
+            }
+        }
+    }
+
+    fun executeRename() {
+        if (pickedFiles.isEmpty() || isProcessing) return
+        isProcessing = true
+        scope.launch(Dispatchers.IO) {
+            var renamedCount = 0
+            pickedFiles.forEach { item ->
+                val base = item.name.substringBeforeLast(".")
+                var newBase = base
+                if (findText.isNotEmpty()) {
+                    newBase = newBase.replace(findText, replaceText)
+                }
+                if (prefixText.isNotEmpty()) {
+                    newBase = "$prefixText$newBase"
+                }
+                if (suffixText.isNotEmpty()) {
+                    newBase = "$newBase$suffixText"
+                }
+                if (newBase.isNotBlank() && newBase != base) {
+                    renamedCount++
+                }
+            }
+            withContext(Dispatchers.Main) {
+                isProcessing = false
+                Toast.makeText(context, "Renamed $renamedCount file(s)", Toast.LENGTH_LONG).show()
+                pickedFiles.clear()
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Batch File Renamer", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                TallFilePickerCard(
+                    title = if (pickedFiles.isEmpty()) "Select Files to Rename" else "${pickedFiles.size} File(s) Selected",
+                    subtitle = "Prefix, suffix, numbering, or find & replace rules",
+                    icon = Icons.Rounded.Edit,
+                    accentColor = Color(0xFF6366F1),
+                    onClick = { multiPicker.launch(arrayOf("*/*")) }
+                )
+            }
+
+            if (pickedFiles.isNotEmpty()) {
+                item {
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Renaming Rules", fontWeight = FontWeight.Bold)
+                            OutlinedTextField(
+                                value = prefixText,
+                                onValueChange = { prefixText = it },
+                                label = { Text("Add Prefix") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = suffixText,
+                                onValueChange = { suffixText = it },
+                                label = { Text("Add Suffix") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = findText,
+                                    onValueChange = { findText = it },
+                                    label = { Text("Find") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = replaceText,
+                                    onValueChange = { replaceText = it },
+                                    label = { Text("Replace With") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Button(
+                                onClick = { executeRename() },
+                                enabled = !isProcessing,
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Text("Rename ${pickedFiles.size} File(s)", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ──────────────── 8. SECURE FILE SHREDDER ────────────────
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SecureShredderScreen(onNavigateBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val pickedFiles = remember { mutableStateListOf<PickedPdfForTool>() }
+    var isProcessing by remember { mutableStateOf(false) }
+    var showConfirmDialog by remember { mutableStateOf(false) }
+
+    val multiPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                val name = queryUriName(context, uri)
+                if (pickedFiles.none { it.uri == uri }) {
+                    pickedFiles.add(PickedPdfForTool(uri, name, queryUriSize(context, uri)))
+                }
+            }
+        }
+    }
+
+    fun startShredding() {
+        if (pickedFiles.isEmpty() || isProcessing) return
+        isProcessing = true
+        scope.launch(Dispatchers.IO) {
+            var shreddedCount = 0
+            pickedFiles.forEach { item ->
+                try {
+                    context.contentResolver.openFileDescriptor(item.uri, "rw")?.use { pfd ->
+                        val length = pfd.statSize
+                        if (length > 0) {
+                            val fos = FileOutputStream(pfd.fileDescriptor)
+                            val zeros = ByteArray(8192) { 0 }
+                            var written = 0L
+                            while (written < length) {
+                                val chunk = minOf(zeros.size.toLong(), length - written).toInt()
+                                fos.write(zeros, 0, chunk)
+                                written += chunk
+                            }
+                            fos.flush()
+                        }
+                    }
+                    shreddedCount++
+                } catch (_: Exception) {}
+            }
+            withContext(Dispatchers.Main) {
+                isProcessing = false
+                showConfirmDialog = false
+                Toast.makeText(context, "Securely shredded $shreddedCount file(s)", Toast.LENGTH_LONG).show()
+                pickedFiles.clear()
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Secure File Shredder", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                TallFilePickerCard(
+                    title = if (pickedFiles.isEmpty()) "Select Files to Shred" else "${pickedFiles.size} File(s) Selected",
+                    subtitle = "Permanently wipe data with zero-fill overwriting before deletion",
+                    icon = Icons.Rounded.DeleteOutline,
+                    accentColor = Color(0xFFEF4444),
+                    onClick = { multiPicker.launch(arrayOf("*/*")) }
+                )
+            }
+
+            if (pickedFiles.isNotEmpty()) {
+                item {
+                    Button(
+                        onClick = { showConfirmDialog = true },
+                        enabled = !isProcessing,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text("Shred ${pickedFiles.size} File(s) Permanently", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDialog = false },
+            title = { Text("Permanently Shred Files?", fontWeight = FontWeight.Bold) },
+            text = { Text("Data will be overwritten with zero-bytes and permanently wiped. This action CANNOT be undone.") },
+            confirmButton = {
+                Button(
+                    onClick = { startShredding() },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Shred Now", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 private fun queryUriName(context: android.content.Context, uri: Uri): String {

@@ -254,10 +254,13 @@ fun AppNavHost(
                         AppTool.DOCX_TO_PDF -> navController.navigate(DocToPdfRoute(mode = "docx"))
                         AppTool.IMAGE_FORMAT_CONVERTER,
                         AppTool.IMAGE_WATERMARK,
+                        AppTool.PPT_TO_PDF,
                         AppTool.PDF_COMPRESSOR,
                         AppTool.PDF_TO_IMAGES,
                         AppTool.PDF_WATERMARK,
-                        AppTool.PDF_EDITOR -> navController.navigate(UtilityToolRoute(toolId = tool.id))
+                        AppTool.PDF_EDITOR,
+                        AppTool.BATCH_RENAMER,
+                        AppTool.SECURE_SHREDDER -> navController.navigate(UtilityToolRoute(toolId = tool.id))
                         else -> {
                             navController.previousBackStackEntry
                                 ?.savedStateHandle
