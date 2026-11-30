@@ -1,7 +1,13 @@
 package com.chiezy.filemanager.util
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.webkit.MimeTypeMap
+import android.widget.Toast
+import androidx.core.content.FileProvider
 import java.io.File
 import java.util.Locale
 
@@ -18,30 +24,33 @@ enum class FileCategory(val displayName: String) {
 
 object FileUtils {
 
-    private val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "svg")
+    private val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "svg", "ico")
     private val videoExtensions = setOf(
         "mp4", "mkv", "avi", "mov", "webm", "flv", "3gp", "3g2", "ts",
         "m4v", "wmv", "mpeg", "mpg", "vob", "mts", "m2ts", "ogv", "divx", "f4v", "asf", "rm", "rmvb"
     )
-    private val audioExtensions = setOf("mp3", "wav", "aac", "m4a", "flac", "ogg", "opus", "wma")
-    private val docExtensions = setOf(
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "epub", "csv", "tsv", "rtf", "odt", "md", "markdown",
-        "json", "xml", "html", "htm", "xhtml", "css", "js", "ts", "kt", "kts", "java", "py", "c", "cpp", "h", "hpp",
-        "log", "yaml", "yml", "ini", "conf", "properties", "gradle", "sh", "sql"
-    )
-    private val archiveExtensions = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz")
-    private val textExtensions = setOf(
-        "txt", "log", "md", "markdown", "json", "xml", "html", "htm", "xhtml", "css",
-        "js", "ts", "kt", "kts", "java", "py", "c", "cpp", "h", "hpp", "csv", "tsv",
-        "yaml", "yml", "ini", "conf", "properties", "gradle", "sh", "sql"
-    )
+    private val audioExtensions = setOf("mp3", "wav", "aac", "m4a", "flac", "ogg", "opus", "wma", "mid", "midi", "amr")
+    private val archiveExtensions = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "tgz")
+
     private val officeViewerExtensions = setOf(
-        "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "tsv", "rtf", "odt", "epub"
+        "doc", "docx", "odt", "rtf", "epub",
+        "xls", "xlsx", "ods", "csv", "tsv",
+        "ppt", "pptx", "odp",
+        "mht", "mhtml", "eml", "vcf", "ics"
     )
 
-    fun getExtension(file: File): String {
-        return file.extension.lowercase(Locale.getDefault())
-    }
+    private val textExtensions = setOf(
+        "txt", "log", "md", "markdown", "rst",
+        "json", "jsonl", "xml", "svg", "html", "htm", "xhtml",
+        "yaml", "yml", "toml", "ini", "cfg", "conf", "env", "properties", "gradle",
+        "kt", "kts", "java", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx",
+        "c", "cpp", "cc", "h", "hpp", "cs", "go", "rs", "swift", "dart", "php", "rb", "lua", "r",
+        "sh", "bash", "zsh", "bat", "cmd", "ps1", "sql", "css", "scss", "less"
+    )
+
+    private val docExtensions = setOf("pdf") + officeViewerExtensions + textExtensions
+
+    fun getExtension(file: File): String = file.extension.lowercase(Locale.getDefault())
 
     fun getCategory(file: File): FileCategory {
         if (file.isDirectory) return FileCategory.OTHER
@@ -65,70 +74,74 @@ object FileUtils {
     fun isZipFile(file: File): Boolean = !file.isDirectory && getExtension(file) == "zip"
     fun isApk(file: File): Boolean = !file.isDirectory && getExtension(file) == "apk"
     fun isText(file: File): Boolean = !file.isDirectory && textExtensions.contains(getExtension(file))
+
     fun isInAppDocument(file: File): Boolean {
         if (file.isDirectory) return false
         val ext = getExtension(file)
-        return officeViewerExtensions.contains(ext) || textExtensions.contains(ext)
+        if (officeViewerExtensions.contains(ext) || textExtensions.contains(ext)) return true
+        // Fallback: allow opening small unknown/extensionless files as plain text if they have no binary null bytes
+        if (ext.isEmpty() && file.length() in 1L..512_000L) {
+            return isLikelyPlainText(file)
+        }
+        return false
     }
 
-    fun openFile(context: android.content.Context, file: File) {
+    private fun isLikelyPlainText(file: File): Boolean {
+        return try {
+            file.inputStream().use { ins ->
+                val buf = ByteArray(512)
+                val read = ins.read(buf)
+                if (read <= 0) return false
+                for (i in 0 until read) {
+                    if (buf[i] == 0.toByte()) return false
+                }
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun openFile(context: Context, file: File) {
         if (isApk(file)) {
             installApk(context, file)
             return
         }
         try {
-            val uri = androidx.core.content.FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file
-            )
-            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, getMimeType(file))
-                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(android.content.Intent.createChooser(intent, "Open with"))
+            context.startActivity(Intent.createChooser(intent, "Open with"))
         } catch (_: Exception) {
-            android.widget.Toast.makeText(context, "No app found to open this file", android.widget.Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "No app found to open this file", Toast.LENGTH_SHORT).show()
         }
     }
 
-    fun installApk(context: android.content.Context, file: File) {
+    fun installApk(context: Context, file: File) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (!context.packageManager.canRequestPackageInstalls()) {
-                    android.widget.Toast.makeText(
-                        context,
-                        "Allow 'Install unknown apps' to install APKs directly",
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
-                    val permIntent = android.content.Intent(
-                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        android.net.Uri.parse("package:${context.packageName}")
-                    ).apply {
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
+                    Toast.makeText(context, "Allow 'Install unknown apps' to install APKs directly", Toast.LENGTH_LONG).show()
+                    val permIntent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                     context.startActivity(permIntent)
                     return
                 }
             }
-            val uri = androidx.core.content.FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file
-            )
-            val installIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(installIntent)
         } catch (e: Exception) {
-            android.widget.Toast.makeText(
-                context,
-                "Cannot install APK: ${e.localizedMessage ?: "Unknown error"}",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            Toast.makeText(context, "Cannot install APK: ${e.localizedMessage ?: "Unknown error"}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -143,45 +156,33 @@ object FileUtils {
             ext == "pdf" -> "application/pdf"
             ext == "zip" -> "application/zip"
             ext == "apk" -> "application/vnd.android.package-archive"
+            ext == "odp" -> "application/vnd.oasis.opendocument.presentation"
+            ext == "ods" -> "application/vnd.oasis.opendocument.spreadsheet"
+            ext == "odt" -> "application/vnd.oasis.opendocument.text"
             else -> "application/octet-stream"
         }
     }
 
-    /**
-     * Global Rule #2: Duplicate Filename Conflict Rule
-     * When copying, moving, or extracting files into a folder where the filename already exists,
-     * automatically rename to `filename (1).ext`, `filename (2).ext` rather than overwriting.
-     */
     fun getNonConflictingFile(destinationDir: File, originalName: String): File {
         var targetFile = File(destinationDir, originalName)
         if (!targetFile.exists()) return targetFile
-
         val dotIndex = originalName.lastIndexOf('.')
         val baseName = if (dotIndex > 0) originalName.substring(0, dotIndex) else originalName
         val extension = if (dotIndex > 0) originalName.substring(dotIndex) else ""
-
         var counter = 1
         while (targetFile.exists()) {
-            val newName = "$baseName ($counter)$extension"
-            targetFile = File(destinationDir, newName)
+            targetFile = File(destinationDir, "$baseName ($counter)$extension")
             counter++
         }
         return targetFile
     }
 
-    /**
-     * Global Rule #4: Restricted System Folders
-     * Accessing /Android/data or /Android/obb on Android 11+ (API 30+) is restricted by the OS.
-     */
     fun isRestrictedPath(path: String): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         val normalized = path.replace("\\", "/").lowercase(Locale.ROOT)
         return normalized.contains("/android/data") || normalized.contains("/android/obb")
     }
 
-    /**
-     * Returns true if the given path contains any dot-prefixed segment (hidden file or hidden ancestor folder).
-     */
     fun isHiddenPath(path: String): Boolean {
         if (path.isBlank()) return false
         return path.replace("\\", "/").split('/').any { segment ->
@@ -189,16 +190,8 @@ object FileUtils {
         }
     }
 
-    /**
-     * Returns true if the file/folder itself or any ancestor directory is hidden.
-     */
-    fun isHiddenFile(file: File): Boolean {
-        return file.name.startsWith(".") || file.isHidden || isHiddenPath(file.absolutePath)
-    }
+    fun isHiddenFile(file: File): Boolean = file.name.startsWith(".") || file.isHidden || isHiddenPath(file.absolutePath)
 
-    /**
-     * Zip-Slip Protection: reject entries containing "../" path traversal sequences or leading slashes
-     */
     fun isZipSlipSafe(targetDirectory: File, entryName: String): Boolean {
         val cleanEntry = entryName.trim()
         if (cleanEntry.startsWith("/") || cleanEntry.startsWith("\\")) return false
