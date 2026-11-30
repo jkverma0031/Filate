@@ -524,16 +524,30 @@ private suspend fun stagePickedImagesToCache(
     folderName: String
 ): List<StagedToolImage> = withContext(Dispatchers.IO) {
     val cacheDir = File(context.cacheDir, folderName).apply { if (!exists()) mkdirs() }
-    uris.mapNotNull { uri ->
+    val validExtensions = setOf("jpg", "jpeg", "png", "webp", "bmp", "heic", "heif")
+    var invalidCount = 0
+    val result = uris.mapNotNull { uri ->
         runCatching {
             val name = queryUriName(context, uri)
-            val dst = File(cacheDir, "in_${System.nanoTime()}_${name.replace(Regex("[^a-zA-Z0-9._-]"), "_")}")
-            context.contentResolver.openInputStream(uri)?.use { inp -> dst.outputStream().use { inp.copyTo(it) } }
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(dst.absolutePath, opts)
-            StagedToolImage(uri, dst, name, opts.outWidth.coerceAtLeast(1), opts.outHeight.coerceAtLeast(1), dst.length())
+            val ext = name.substringAfterLast(".", "").lowercase()
+            if (ext in validExtensions) {
+                val dst = File(cacheDir, "in_${System.nanoTime()}_${name.replace(Regex("[^a-zA-Z0-9._-]"), "_")}")
+                context.contentResolver.openInputStream(uri)?.use { inp -> dst.outputStream().use { inp.copyTo(it) } }
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(dst.absolutePath, opts)
+                StagedToolImage(uri, dst, name, opts.outWidth.coerceAtLeast(1), opts.outHeight.coerceAtLeast(1), dst.length())
+            } else {
+                invalidCount++
+                null
+            }
         }.getOrNull()
     }
+    if (invalidCount > 0) {
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, "Only image files (JPG, PNG, WEBP) can be selected", Toast.LENGTH_SHORT).show()
+        }
+    }
+    result
 }
 
 @Composable
@@ -659,10 +673,20 @@ fun PdfCompressorScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> Unit)
     val multiPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             savedPdfs.clear()
+            var invalidCount = 0
             uris.forEach { uri ->
-                if (selectedPdfs.none { it.uri == uri }) {
-                    selectedPdfs.add(PickedPdfForTool(uri, queryUriName(context, uri), queryUriSize(context, uri)))
+                val name = queryUriName(context, uri)
+                val ext = name.substringAfterLast(".", "").lowercase()
+                if (ext == "pdf") {
+                    if (selectedPdfs.none { it.uri == uri }) {
+                        selectedPdfs.add(PickedPdfForTool(uri, name, queryUriSize(context, uri)))
+                    }
+                } else {
+                    invalidCount++
                 }
+            }
+            if (invalidCount > 0) {
+                Toast.makeText(context, "Only .pdf files can be selected", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -943,8 +967,13 @@ fun PdfToImagesScreen(onNavigateBack: () -> Unit) {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            val name = queryUriName(context, uri)
+            if (!name.endsWith(".pdf", ignoreCase = true)) {
+                Toast.makeText(context, "Only .pdf files can be selected", Toast.LENGTH_SHORT).show()
+                return@rememberLauncherForActivityResult
+            }
             sourceUri = uri
-            sourceName = queryUriName(context, uri)
+            sourceName = name
             exportedImages.clear()
             scope.launch(Dispatchers.IO) {
                 val pages = runCatching {
@@ -1113,8 +1142,13 @@ fun PdfWatermarkScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> Unit) 
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            val name = queryUriName(context, uri)
+            if (!name.endsWith(".pdf", ignoreCase = true)) {
+                Toast.makeText(context, "Only .pdf files can be selected", Toast.LENGTH_SHORT).show()
+                return@rememberLauncherForActivityResult
+            }
             sourceUri = uri
-            sourceName = queryUriName(context, uri)
+            sourceName = name
             savedPdf = null
         }
     }
@@ -1307,8 +1341,13 @@ fun PdfEditorLauncherScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> U
 
     val pickPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            val name = queryUriName(context, uri)
+            if (!name.endsWith(".pdf", ignoreCase = true)) {
+                Toast.makeText(context, "Only .pdf files can be selected", Toast.LENGTH_SHORT).show()
+                return@rememberLauncherForActivityResult
+            }
             isExtracting = true
-            baseName = queryUriName(context, uri).substringBeforeLast(".")
+            baseName = name.substringBeforeLast(".")
             scope.launch {
                 val extracted = withContext(Dispatchers.IO) {
                     val out = mutableListOf<ScannedPage>()

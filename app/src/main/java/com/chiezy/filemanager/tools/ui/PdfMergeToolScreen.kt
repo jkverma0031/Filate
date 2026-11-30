@@ -124,18 +124,30 @@ fun PdfMergeToolScreen(
     ) { uris ->
         if (uris.isNotEmpty()) {
             scope.launch(Dispatchers.IO) {
+                var invalidCount = 0
                 val added = uris.mapNotNull { uri ->
                     runCatching {
                         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
                             if (c.moveToFirst()) c.getString(0) else null
                         } ?: uri.lastPathSegment ?: "Document.pdf"
-                        val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return@mapNotNull null
-                        val size = pfd.statSize.coerceAtLeast(0L)
-                        val count = pfd.use { fd -> PdfRenderer(fd).use { it.pageCount } }
-                        SelectedPdfItem(uri, name, count, size)
+                        val ext = name.substringAfterLast(".", "").lowercase()
+                        if (ext == "pdf") {
+                            val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return@mapNotNull null
+                            val size = pfd.statSize.coerceAtLeast(0L)
+                            val count = pfd.use { fd -> PdfRenderer(fd).use { it.pageCount } }
+                            SelectedPdfItem(uri, name, count, size)
+                        } else {
+                            invalidCount++
+                            null
+                        }
                     }.getOrNull()
                 }
-                withContext(Dispatchers.Main) { selectedPdfs.addAll(added) }
+                withContext(Dispatchers.Main) {
+                    selectedPdfs.addAll(added)
+                    if (invalidCount > 0) {
+                        Toast.makeText(context, "Only .pdf files can be selected", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
     }

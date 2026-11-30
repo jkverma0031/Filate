@@ -117,6 +117,7 @@ fun DocumentToPdfScreen(
     ) { uris ->
         if (uris.isNotEmpty()) {
             convertedPdfs.clear()
+            var invalidCount = 0
             uris.forEach { uri ->
                 if (selectedDocs.none { it.uri == uri }) {
                     var name = if (isDocxMode) "document.docx" else "document.doc"
@@ -129,8 +130,22 @@ fun DocumentToPdfScreen(
                             if (sizeIdx >= 0) size = c.getLong(sizeIdx)
                         }
                     }
-                    selectedDocs.add(PickedDocItem(uri, name, size))
+                    val ext = name.substringAfterLast(".", "").lowercase()
+                    val isValid = if (isDocxMode) {
+                        ext == "docx"
+                    } else {
+                        ext == "doc" || ext == "rtf"
+                    }
+                    if (isValid) {
+                        selectedDocs.add(PickedDocItem(uri, name, size))
+                    } else {
+                        invalidCount++
+                    }
                 }
+            }
+            if (invalidCount > 0) {
+                val allowedMsg = if (isDocxMode) "Only .docx files can be selected" else "Only .doc and .rtf Word files can be selected"
+                android.widget.Toast.makeText(context, allowedMsg, android.widget.Toast.LENGTH_SHORT).show()
             }
             if (selectedDocs.size == 1) {
                 singleCustomName = selectedDocs.first().name.substringBeforeLast(".")
@@ -179,9 +194,9 @@ fun DocumentToPdfScreen(
                     enabled = !isConverting,
                     onClick = {
                         val mimes = if (isDocxMode) {
-                            arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "*/*")
+                            arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
                         } else {
-                            arrayOf("application/msword", "application/rtf", "text/rtf", "*/*")
+                            arrayOf("application/msword", "application/rtf", "text/rtf")
                         }
                         multiPicker.launch(mimes)
                     }

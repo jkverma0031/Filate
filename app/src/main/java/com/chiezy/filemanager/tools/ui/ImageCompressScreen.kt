@@ -145,20 +145,31 @@ fun ImageCompressScreen(
             resultSummary = null
             scope.launch(Dispatchers.IO) {
                 val cacheDir = File(context.cacheDir, "batch_resize_in").apply { if (!exists()) mkdirs() }
+                var invalidCount = 0
+                val validExts = setOf("jpg", "jpeg", "png", "webp", "bmp", "heic", "heif")
                 val added = uris.mapNotNull { uri ->
                     runCatching {
                         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                             if (c.moveToFirst()) c.getString(0) else null
                         } ?: "image_${System.currentTimeMillis()}.jpg"
-                        val dst = File(cacheDir, "in_${System.nanoTime()}_${name.replace(Regex("[^a-zA-Z0-9._-]"), "_")}")
-                        context.contentResolver.openInputStream(uri)?.use { inp -> dst.outputStream().use { it.write(inp.readBytes()) } }
-                        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        android.graphics.BitmapFactory.decodeFile(dst.absolutePath, opts)
-                        BatchImageItem(uri, dst, name, opts.outWidth.coerceAtLeast(1), opts.outHeight.coerceAtLeast(1), dst.length())
+                        val ext = name.substringAfterLast(".", "").lowercase()
+                        if (ext in validExts) {
+                            val dst = File(cacheDir, "in_${System.nanoTime()}_${name.replace(Regex("[^a-zA-Z0-9._-]"), "_")}")
+                            context.contentResolver.openInputStream(uri)?.use { inp -> dst.outputStream().use { it.write(inp.readBytes()) } }
+                            val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            android.graphics.BitmapFactory.decodeFile(dst.absolutePath, opts)
+                            BatchImageItem(uri, dst, name, opts.outWidth.coerceAtLeast(1), opts.outHeight.coerceAtLeast(1), dst.length())
+                        } else {
+                            invalidCount++
+                            null
+                        }
                     }.getOrNull()
                 }
                 withContext(Dispatchers.Main) {
                     selectedImages.addAll(added)
+                    if (invalidCount > 0) {
+                        Toast.makeText(context, "Only image files (JPG, PNG, WEBP) can be selected", Toast.LENGTH_SHORT).show()
+                    }
                     added.firstOrNull()?.let { first ->
                         customWidthText = first.width.toString()
                         customHeightText = first.height.toString()
