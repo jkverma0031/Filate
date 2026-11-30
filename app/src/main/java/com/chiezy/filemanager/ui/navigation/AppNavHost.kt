@@ -1,0 +1,550 @@
+package com.chiezy.filemanager.ui.navigation
+
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.runtime.Composable
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
+import com.chiezy.filemanager.tools.model.AppTool
+import com.chiezy.filemanager.tools.ui.AllToolsScreen
+import com.chiezy.filemanager.tools.ui.DocumentToPdfScreen
+import com.chiezy.filemanager.tools.ui.ImageCompressScreen
+import com.chiezy.filemanager.tools.ui.PdfMergeToolScreen
+import com.chiezy.filemanager.tools.ui.UtilityToolRouterScreen
+import com.chiezy.filemanager.ui.analyzer.StorageAnalyzerScreen
+import com.chiezy.filemanager.ui.browser.BrowserScreen
+import com.chiezy.filemanager.ui.cleaner.CleanerScreen
+import com.chiezy.filemanager.ui.downloader.AppDownloaderScreen
+import com.chiezy.filemanager.ui.editor.ImageEditorScreen
+import com.chiezy.filemanager.ui.home.HomeScreen
+import com.chiezy.filemanager.ui.lock.LockGateScreen
+import com.chiezy.filemanager.ui.permission.PermissionGateScreen
+import com.chiezy.filemanager.ui.player.AudioPlayerScreen
+import com.chiezy.filemanager.ui.player.VideoPlayerScreen
+import com.chiezy.filemanager.ui.privatevault.PrivateStorageScreen
+import com.chiezy.filemanager.ui.privatevault.PrivateVaultSettingsScreen
+import com.chiezy.filemanager.ui.scanner.BarcodeScannerScreen
+import com.chiezy.filemanager.ui.search.SearchScreen
+import com.chiezy.filemanager.ui.settings.SettingsScreen
+import com.chiezy.filemanager.ui.transfer.LocalTransferScreen
+import com.chiezy.filemanager.ui.trash.TrashScreen
+import com.chiezy.filemanager.ui.recent.RecentFilesScreen
+import com.chiezy.filemanager.ui.viewer.ImageViewerScreen
+import com.chiezy.filemanager.ui.viewer.PdfViewerScreen
+import com.chiezy.filemanager.ui.viewer.UniversalDocumentViewerScreen
+
+private val SmoothEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+@Composable
+fun AppNavHost(
+    navController: NavHostController,
+    startDestination: Any = HomeRoute
+) {
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        enterTransition = {
+            slideIntoContainer(
+                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                animationSpec = tween(190, easing = SmoothEasing),
+                initialOffset = { it / 6 }
+            ) + fadeIn(animationSpec = tween(150, easing = SmoothEasing))
+        },
+        exitTransition = {
+            fadeOut(animationSpec = tween(140, easing = SmoothEasing))
+        },
+        popEnterTransition = {
+            fadeIn(animationSpec = tween(150, easing = SmoothEasing))
+        },
+        popExitTransition = {
+            slideOutOfContainer(
+                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                animationSpec = tween(180, easing = SmoothEasing),
+                targetOffset = { it / 6 }
+            ) + fadeOut(animationSpec = tween(140, easing = SmoothEasing))
+        }
+    ) {
+        composable<PermissionGateRoute> {
+            PermissionGateScreen(
+                onPermissionGranted = {
+                    navController.navigate(HomeRoute) {
+                        popUpTo(PermissionGateRoute) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable<HomeRoute> { backStackEntry ->
+            val pendingToolId = backStackEntry.savedStateHandle.get<String>("pending_tool_id")
+            HomeScreen(
+                pendingToolId = pendingToolId,
+                onConsumePendingTool = {
+                    backStackEntry.savedStateHandle.remove<String>("pending_tool_id")
+                },
+                onNavigateToBrowser = { path ->
+                    navController.navigate(BrowserRoute(path = path))
+                },
+                onNavigateToCategory = { categoryName ->
+                    navController.navigate(BrowserRoute(categoryName = categoryName))
+                },
+                onNavigateToSearch = {
+                    navController.navigate(SearchRoute)
+                },
+                onNavigateToSettings = {
+                    navController.navigate(SettingsRoute)
+                },
+                onNavigateToCleaner = {
+                    navController.navigate(CleanerRoute)
+                },
+                onNavigateToPrivateStorage = {
+                    navController.navigate(PrivateStorageRoute)
+                },
+                onNavigateToRecentFiles = {
+                    navController.navigate(RecentFilesRoute)
+                },
+                onNavigateToTrash = {
+                    navController.navigate(TrashRoute)
+                },
+                onNavigateToImageViewer = { folderPath, index ->
+                    navController.navigate(ImageViewerRoute(folderPath = folderPath, startIndex = index))
+                },
+                onNavigateToVideoPlayer = { filePath ->
+                    navController.navigate(VideoPlayerRoute(filePath = filePath))
+                },
+                onNavigateToPdfViewer = { filePath ->
+                    navController.navigate(PdfViewerRoute(filePath = filePath))
+                },
+                onNavigateToAudioPlayer = { folderPath, index ->
+                    navController.navigate(AudioPlayerRoute(folderPath = folderPath, startIndex = index))
+                },
+                onNavigateToImageEditor = { filePath ->
+                    navController.navigate(ImageEditorRoute(filePath = filePath))
+                },
+                onNavigateToAllTools = {
+                    navController.navigate(AllToolsRoute)
+                },
+                onNavigateToPdfMerge = {
+                    navController.navigate(PdfMergeRoute)
+                },
+                onNavigateToImageCompress = {
+                    navController.navigate(ImageCompressRoute)
+                },
+                onNavigateToStorageAnalysis = {
+                    navController.navigate(StorageAnalysisRoute)
+                },
+                onNavigateToLocalTransfer = {
+                    navController.navigate(LocalTransferRoute())
+                },
+                onNavigateToBarcodeScanner = {
+                    navController.navigate(BarcodeScannerRoute)
+                },
+                onNavigateToDocumentViewer = { filePath ->
+                    navController.navigate(DocumentViewerRoute(filePath = filePath))
+                },
+                onNavigateToApkInstaller = { filePath ->
+                    navController.navigate(AppDownloaderRoute(localApkPath = filePath))
+                },
+                onNavigateToDocToPdf = { mode ->
+                    navController.navigate(DocToPdfRoute(mode = mode))
+                },
+                onNavigateToUtilityTool = { toolId ->
+                    navController.navigate(UtilityToolRoute(toolId = toolId))
+                },
+                onNavigateToAppDownloader = {
+                    navController.navigate(AppDownloaderRoute())
+                },
+                onNavigateToPremium = {
+                    navController.navigate(PremiumRoute)
+                },
+                onNavigateToThemes = {
+                    navController.navigate(ThemesRoute)
+                }
+            )
+        }
+
+        composable<BrowserRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<BrowserRoute>()
+            BrowserScreen(
+                initialPath = route.path,
+                isZip = route.isZip,
+                categoryName = route.categoryName,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToBrowser = { path, isZip ->
+                    navController.navigate(BrowserRoute(path = path, isZip = isZip))
+                },
+                onNavigateToImageViewer = { folderPath, index ->
+                    navController.navigate(ImageViewerRoute(folderPath = folderPath, startIndex = index))
+                },
+                onNavigateToVideoPlayer = { filePath ->
+                    navController.navigate(VideoPlayerRoute(filePath = filePath))
+                },
+                onNavigateToAudioPlayer = { folderPath, index ->
+                    navController.navigate(AudioPlayerRoute(folderPath = folderPath, startIndex = index))
+                },
+                onNavigateToPdfViewer = { filePath ->
+                    navController.navigate(PdfViewerRoute(filePath = filePath))
+                },
+                onNavigateToDocumentViewer = { filePath ->
+                    navController.navigate(DocumentViewerRoute(filePath = filePath))
+                },
+                onNavigateToApkInstaller = { filePath ->
+                    navController.navigate(AppDownloaderRoute(localApkPath = filePath))
+                },
+                onNavigateToSearch = {
+                    navController.navigate(SearchRoute)
+                }
+            )
+        }
+
+        composable<ImageViewerRoute>(
+            enterTransition = {
+                scaleIn(initialScale = 0.92f, animationSpec = tween(220, easing = SmoothEasing)) +
+                    fadeIn(animationSpec = tween(180))
+            },
+            popExitTransition = {
+                scaleOut(targetScale = 0.92f, animationSpec = tween(200, easing = SmoothEasing)) +
+                    fadeOut(animationSpec = tween(160))
+            }
+        ) { backStackEntry ->
+            val route = backStackEntry.toRoute<ImageViewerRoute>()
+            ImageViewerScreen(
+                folderPath = route.folderPath,
+                startIndex = route.startIndex,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToImageEditor = { filePath ->
+                    navController.navigate(ImageEditorRoute(filePath = filePath))
+                }
+            )
+        }
+
+        composable<ImageEditorRoute>(
+            enterTransition = {
+                scaleIn(initialScale = 0.94f, animationSpec = tween(220, easing = SmoothEasing)) +
+                    fadeIn(animationSpec = tween(180))
+            },
+            popExitTransition = {
+                scaleOut(targetScale = 0.94f, animationSpec = tween(200, easing = SmoothEasing)) +
+                    fadeOut(animationSpec = tween(160))
+            }
+        ) { backStackEntry ->
+            val route = backStackEntry.toRoute<ImageEditorRoute>()
+            ImageEditorScreen(
+                filePath = route.filePath,
+                onNavigateBack = { navController.popBackStack() },
+                onImageSaved = { navController.popBackStack() }
+            )
+        }
+
+        composable<AllToolsRoute> {
+            AllToolsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToPremium = { navController.navigate(PremiumRoute) },
+                onLaunchTool = { tool ->
+                    when (tool) {
+                        AppTool.PDF_MERGE -> navController.navigate(PdfMergeRoute)
+                        AppTool.IMAGE_COMPRESS -> navController.navigate(ImageCompressRoute)
+                        AppTool.WORD_TO_PDF -> navController.navigate(DocToPdfRoute(mode = "word"))
+                        AppTool.DOCX_TO_PDF -> navController.navigate(DocToPdfRoute(mode = "docx"))
+                        AppTool.IMAGE_FORMAT_CONVERTER,
+                        AppTool.IMAGE_WATERMARK,
+                        AppTool.PDF_COMPRESSOR,
+                        AppTool.PDF_TO_IMAGES,
+                        AppTool.PDF_WATERMARK,
+                        AppTool.PDF_EDITOR -> navController.navigate(UtilityToolRoute(toolId = tool.id))
+                        else -> {
+                            navController.previousBackStackEntry
+                                ?.savedStateHandle
+                                ?.set("pending_tool_id", tool.id)
+                            navController.popBackStack()
+                        }
+                    }
+                }
+            )
+        }
+
+        composable<StorageAnalysisRoute> {
+            StorageAnalyzerScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToBrowser = { path ->
+                    navController.navigate(BrowserRoute(path = path))
+                }
+            )
+        }
+
+        composable<BarcodeScannerRoute> {
+            BarcodeScannerScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenLocalTransferReceive = { url ->
+                    navController.popBackStack()
+                    navController.navigate(LocalTransferRoute(receiveUrl = url))
+                },
+                onOpenDownloader = { url ->
+                    navController.popBackStack()
+                    navController.navigate(AppDownloaderRoute(initialUrl = url))
+                }
+            )
+        }
+
+        composable<DocumentViewerRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<DocumentViewerRoute>()
+            UniversalDocumentViewerScreen(
+                filePath = route.filePath,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable<AppDownloaderRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<AppDownloaderRoute>()
+            AppDownloaderScreen(
+                initialUrl = route.initialUrl,
+                localApkPath = route.localApkPath,
+                onNavigateBack = { navController.popBackStack() },
+                onOpenScanner = { navController.navigate(BarcodeScannerRoute) }
+            )
+        }
+
+        composable<DocToPdfRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<DocToPdfRoute>()
+            DocumentToPdfScreen(
+                mode = route.mode,
+                onNavigateBack = { navController.popBackStack() },
+                onOpenPdf = { path ->
+                    navController.popBackStack()
+                    navController.navigate(PdfViewerRoute(filePath = path))
+                }
+            )
+        }
+
+        composable<UtilityToolRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<UtilityToolRoute>()
+            UtilityToolRouterScreen(
+                toolId = route.toolId,
+                onNavigateBack = { navController.popBackStack() },
+                onOpenPdf = { path ->
+                    navController.popBackStack()
+                    navController.navigate(PdfViewerRoute(filePath = path))
+                }
+            )
+        }
+
+        composable<LocalTransferRoute> { backStackEntry ->
+            val route = backStackEntry.toRoute<LocalTransferRoute>()
+            LocalTransferScreen(
+                initialReceiveUrl = route.receiveUrl,
+                onNavigateBack = { navController.popBackStack() },
+                onOpenScanner = { navController.navigate(BarcodeScannerRoute) }
+            )
+        }
+
+        composable<PdfMergeRoute> {
+            PdfMergeToolScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onPdfMerged = { path ->
+                    navController.popBackStack()
+                    navController.navigate(PdfViewerRoute(filePath = path))
+                }
+            )
+        }
+
+        composable<ImageCompressRoute> {
+            ImageCompressScreen(
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable<VideoPlayerRoute>(
+            enterTransition = {
+                scaleIn(initialScale = 0.92f, animationSpec = tween(220, easing = SmoothEasing)) +
+                    fadeIn(animationSpec = tween(180))
+            },
+            popExitTransition = {
+                scaleOut(targetScale = 0.92f, animationSpec = tween(200, easing = SmoothEasing)) +
+                    fadeOut(animationSpec = tween(160))
+            }
+        ) { backStackEntry ->
+            val route = backStackEntry.toRoute<VideoPlayerRoute>()
+            VideoPlayerScreen(
+                filePath = route.filePath,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable<PdfViewerRoute>(
+            enterTransition = {
+                scaleIn(initialScale = 0.94f, animationSpec = tween(220, easing = SmoothEasing)) +
+                    fadeIn(animationSpec = tween(180))
+            },
+            popExitTransition = {
+                scaleOut(targetScale = 0.94f, animationSpec = tween(200, easing = SmoothEasing)) +
+                    fadeOut(animationSpec = tween(160))
+            }
+        ) { backStackEntry ->
+            val route = backStackEntry.toRoute<PdfViewerRoute>()
+            PdfViewerScreen(
+                filePath = route.filePath,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable<AudioPlayerRoute>(
+            enterTransition = {
+                scaleIn(initialScale = 0.94f, animationSpec = tween(220, easing = SmoothEasing)) +
+                    fadeIn(animationSpec = tween(180))
+            },
+            popExitTransition = {
+                scaleOut(targetScale = 0.94f, animationSpec = tween(200, easing = SmoothEasing)) +
+                    fadeOut(animationSpec = tween(160))
+            }
+        ) { backStackEntry ->
+            val route = backStackEntry.toRoute<AudioPlayerRoute>()
+            AudioPlayerScreen(
+                folderPath = route.folderPath,
+                startIndex = route.startIndex,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable<PrivateStorageRoute> {
+            PrivateStorageScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToImageViewer = { folderPath, startIndex ->
+                    navController.navigate(ImageViewerRoute(folderPath = folderPath, startIndex = startIndex))
+                },
+                onNavigateToVideoPlayer = { filePath ->
+                    navController.navigate(VideoPlayerRoute(filePath = filePath))
+                },
+                onNavigateToPdfViewer = { filePath ->
+                    navController.navigate(PdfViewerRoute(filePath = filePath))
+                },
+                onNavigateToAudioPlayer = { folderPath, startIndex ->
+                    navController.navigate(AudioPlayerRoute(folderPath = folderPath, startIndex = startIndex))
+                },
+                onNavigateToPrivateVaultSettings = {
+                    navController.navigate(PrivateVaultSettingsRoute)
+                }
+            )
+        }
+
+        composable<CleanerRoute> {
+            CleanerScreen(
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable<SearchRoute> {
+            SearchScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToBrowser = { path ->
+                    navController.navigate(BrowserRoute(path = path))
+                },
+                onFileSelected = { selectedPath ->
+                    val file = java.io.File(selectedPath)
+                    when {
+                        file.isDirectory -> navController.navigate(BrowserRoute(path = file.absolutePath))
+                        com.chiezy.filemanager.util.FileUtils.isImage(file) -> {
+                            navController.navigate(ImageViewerRoute(folderPath = file.absolutePath, startIndex = 0))
+                        }
+                        com.chiezy.filemanager.util.FileUtils.isVideo(file) -> {
+                            navController.navigate(VideoPlayerRoute(filePath = file.absolutePath))
+                        }
+                        com.chiezy.filemanager.util.FileUtils.isAudio(file) -> {
+                            navController.navigate(AudioPlayerRoute(folderPath = file.parent ?: "", startIndex = 0))
+                        }
+                        com.chiezy.filemanager.util.FileUtils.isPdf(file) -> {
+                            navController.navigate(PdfViewerRoute(filePath = file.absolutePath))
+                        }
+                        com.chiezy.filemanager.util.FileUtils.isApk(file) -> {
+                            navController.navigate(AppDownloaderRoute(localApkPath = file.absolutePath))
+                        }
+                        com.chiezy.filemanager.util.FileUtils.isInAppDocument(file) -> {
+                            navController.navigate(DocumentViewerRoute(filePath = file.absolutePath))
+                        }
+                        else -> {
+                            val targetPath = file.parent ?: selectedPath
+                            navController.navigate(BrowserRoute(path = targetPath))
+                        }
+                    }
+                }
+            )
+        }
+
+        composable<SettingsRoute> {
+            SettingsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToPrivateVaultSettings = { navController.navigate(PrivateVaultSettingsRoute) },
+                onNavigateToVault = { navController.navigate(PrivateStorageRoute) },
+                onNavigateToPremium = { navController.navigate(PremiumRoute) },
+                onNavigateToPrivacyPolicy = { navController.navigate(PrivacyPolicyRoute) }
+            )
+        }
+
+        composable<PrivacyPolicyRoute> {
+            com.chiezy.filemanager.ui.settings.PrivacyPolicyScreen(
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable<PremiumRoute> {
+            com.chiezy.filemanager.ui.premium.PremiumScreen(
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable<ThemesRoute> {
+            com.chiezy.filemanager.ui.theme.ThemesScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToPremium = { navController.navigate(PremiumRoute) }
+            )
+        }
+
+        composable<PrivateVaultSettingsRoute> {
+            PrivateVaultSettingsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToVault = { navController.navigate(PrivateStorageRoute) }
+            )
+        }
+
+        composable<TrashRoute> {
+            TrashScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToImageViewer = { folderPath, index ->
+                    navController.navigate(ImageViewerRoute(folderPath = folderPath, startIndex = index))
+                },
+                onNavigateToVideoPlayer = { filePath ->
+                    navController.navigate(VideoPlayerRoute(filePath = filePath))
+                },
+                onNavigateToAudioPlayer = { folderPath, index ->
+                    navController.navigate(AudioPlayerRoute(folderPath = folderPath, startIndex = index))
+                },
+                onNavigateToPdfViewer = { filePath ->
+                    navController.navigate(PdfViewerRoute(filePath = filePath))
+                }
+            )
+        }
+
+        composable<RecentFilesRoute> {
+            RecentFilesScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToImageViewer = { folderPath, index ->
+                    navController.navigate(ImageViewerRoute(folderPath = folderPath, startIndex = index))
+                },
+                onNavigateToVideoPlayer = { filePath ->
+                    navController.navigate(VideoPlayerRoute(filePath = filePath))
+                },
+                onNavigateToAudioPlayer = { folderPath, index ->
+                    navController.navigate(AudioPlayerRoute(folderPath = folderPath, startIndex = index))
+                },
+                onNavigateToBrowser = { rootPath ->
+                    navController.navigate(BrowserRoute(path = rootPath))
+                }
+            )
+        }
+    }
+}

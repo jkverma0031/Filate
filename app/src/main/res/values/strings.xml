@@ -1,0 +1,90 @@
+<resources>
+    <!-- App Identity -->
+    <string name="app_name">Filate</string>
+    <string name="pro_badge">PRO</string>
+
+    <!-- Common Actions -->
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_done">Done</string>
+    <string name="action_save">Save</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_move">Move</string>
+    <string name="action_private">Private</string>
+    <string name="action_share">Share</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_more">More</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_compress_zip">Compress to ZIP</string>
+    <string name="action_extract_zip">Extract ZIP</string>
+    <string name="action_pin_home">Pin to Home</string>
+    <string name="action_unpin_home">Unpin from Home</string>
+    <string name="action_properties">Properties</string>
+    <string name="action_clean">Clean</string>
+    <string name="action_clear_all">Clear All</string>
+    <string name="action_search">Search</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_themes_store">Themes Store</string>
+    <string name="action_filate_pro">Filate Pro</string>
+
+    <!-- Home Screen -->
+    <string name="home_internal_storage">Internal Storage</string>
+    <string name="home_sd_card">SD Card</string>
+    <string name="home_sd_not_inserted">Not inserted</string>
+    <string name="home_cloud_storage">Cloud Storage</string>
+    <string name="home_private_vault">Private Vault</string>
+    <string name="home_encrypted_vault">Encrypted Vault</string>
+    <string name="home_section_pinned">Pinned</string>
+    <string name="home_section_categories">Categories</string>
+    <string name="home_section_storage">Storage</string>
+    <string name="home_section_pdf_tools">PDF Tools</string>
+    <string name="home_section_recent">Recent Files</string>
+    <string name="home_section_trash">Recycle Bin</string>
+
+    <!-- Categories -->
+    <string name="category_images">Images</string>
+    <string name="category_videos">Videos</string>
+    <string name="category_audio">Audio</string>
+    <string name="category_documents">Documents</string>
+    <string name="category_downloads">Downloads</string>
+    <string name="category_archives">Archives</string>
+
+    <!-- PDF Studio -->
+    <string name="pdf_studio_export">Export</string>
+    <string name="pdf_studio_export_pdf">Export PDF</string>
+    <string name="pdf_studio_save_pdf">Save PDF</string>
+    <string name="pdf_studio_crop">Crop</string>
+    <string name="pdf_studio_filters">Filters</string>
+    <string name="pdf_studio_adjust">Adjust</string>
+    <string name="pdf_studio_rotate">Rotate</string>
+    <string name="pdf_studio_reorder">Reorder</string>
+    <string name="pdf_studio_layout">Layout</string>
+    <string name="pdf_studio_discard_title">Discard Changes?</string>
+    <string name="pdf_studio_keep_editing">Keep Editing</string>
+    <string name="pdf_studio_discard">Discard</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme_mode">Theme Mode</string>
+    <string name="settings_privacy_legal">Privacy &amp; Legal</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+
+    <!-- Security & Lock Gate -->
+    <string name="lock_enter_pin">Enter PIN to Unlock</string>
+    <string name="lock_biometric_title">Unlock Filate</string>
+    <string name="lock_biometric_subtitle">Use your fingerprint or face to continue</string>
+    <string name="lock_use_pin">Use PIN</string>
+
+    <!-- Plurals -->
+    <plurals name="file_count">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="page_count">
+        <item quantity="one">%d Page</item>
+        <item quantity="other">%d Pages</item>
+    </plurals>
+</resources>

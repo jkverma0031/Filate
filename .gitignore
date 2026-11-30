@@ -1,0 +1,36 @@
+# Gradle files
+.gradle/
+build/
+app/build/
+
+# Local configuration file (sdk path, etc)
+local.properties
+
+# Android Studio / IntelliJ IDE files
+.idea/
+*.iml
+.kotlin/
+
+# Output files
+*.apk
+*.aab
+*.dex
+*.class
+
+# C/C++ build outputs
+.externalNativeBuild/
+.cxx/
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Log files
+*.log
+
+# Keystore files
+*.jks
+*.keystore
+
+# Temporary / Scratch artifacts
+.artifacts/

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.Filate.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0E1015</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#0E1015</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.FileManager</item>
+    </style>
+
+    <style name="Theme.Filate.SplashPro" parent="Theme.Filate.Splash">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_pro</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_pro</item>
+    </style>
+
+    <style name="Theme.FileManager" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0E1015</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#0E1015</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
