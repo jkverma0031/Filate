@@ -5,10 +5,17 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.webkit.WebView
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -36,25 +44,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.automirrored.rounded.WrapText
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TableChart
-import androidx.compose.material.icons.rounded.TextDecrease
-import androidx.compose.material.icons.rounded.TextIncrease
+import androidx.compose.material.icons.rounded.TextFormat
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,11 +80,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,20 +99,43 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private enum class ReaderPaperTheme(
+private enum class ReaderSurfaceTheme(
     val label: String,
-    val bg: Color,
-    val cardBg: Color,
+    val canvasBg: Color,
+    val surfaceBg: Color,
     val text: Color,
     val subText: Color,
     val accent: Color,
-    val border: Color
+    val border: Color,
+    val syntaxKeyword: Color,
+    val syntaxString: Color,
+    val syntaxNumber: Color,
+    val syntaxComment: Color
 ) {
-    PAPER("Paper", Color(0xFFF4F5F7), Color(0xFFFFFFFF), Color(0xFF111827), Color(0xFF4B5563), Color(0xFF1D4ED8), Color(0xFFE5E7EB)),
-    SEPIA("Sepia", Color(0xFFEDE4D3), Color(0xFFF8F1E3), Color(0xFF2C2217), Color(0xFF6B5844), Color(0xFFB45309), Color(0xFFDCCEB8)),
-    DARK("Dark", Color(0xFF0E1015), Color(0xFF161922), Color(0xFFF3F4F6), Color(0xFF9CA3AF), Color(0xFF38BDF8), Color(0xFF282D3C))
+    PAPER(
+        "Light", Color(0xFFF3F4F6), Color(0xFFFFFFFF), Color(0xFF111827), Color(0xFF6B7280),
+        Color(0xFF2563EB), Color(0xFFE5E7EB),
+        Color(0xFF7C3AED), Color(0xFF047857), Color(0xFFD97706), Color(0xFF9CA3AF)
+    ),
+    SEPIA(
+        "Sepia", Color(0xFFECE2D0), Color(0xFFF8F2E6), Color(0xFF2B2118), Color(0xFF6E5C4A),
+        Color(0xFFB45309), Color(0xFFDCCEB8),
+        Color(0xFF9333EA), Color(0xFF15803D), Color(0xFFC2410C), Color(0xFF8C7A68)
+    ),
+    DARK(
+        "Dark", Color(0xFF0B0D12), Color(0xFF141821), Color(0xFFF3F4F6), Color(0xFF9CA3AF),
+        Color(0xFF38BDF8), Color(0xFF252B3A),
+        Color(0xFFC084FC), Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFF6B7280)
+    )
 }
 
+private enum class ReaderFontChoice(val label: String, val family: FontFamily) {
+    SANS("Sans", FontFamily.SansSerif),
+    SERIF("Serif", FontFamily.Serif),
+    MONO("Mono", FontFamily.Monospace)
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun UniversalDocumentViewerScreen(
     filePath: String,
@@ -105,17 +146,20 @@ fun UniversalDocumentViewerScreen(
     val file = remember(filePath) { File(filePath) }
 
     var parsed by remember(filePath) { mutableStateOf<ParsedDocumentContent?>(null) }
-    var paperTheme by remember { mutableStateOf(ReaderPaperTheme.PAPER) }
+    var theme by remember { mutableStateOf(ReaderSurfaceTheme.PAPER) }
+    var fontChoice by remember { mutableStateOf(ReaderFontChoice.SANS) }
     var fontScale by remember { mutableFloatStateOf(1.0f) }
 
-    // Search & View Toggles
+    var showChrome by remember { mutableStateOf(true) }
+    var showAppearanceSheet by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var activeMatchIdx by remember { mutableIntStateOf(0) }
+
     var showLineNumbers by remember { mutableStateOf(true) }
     var wordWrap by remember { mutableStateOf(true) }
     var showHtmlSource by remember { mutableStateOf(false) }
 
-    // Spreadsheet State
     var selectedSheetIdx by remember { mutableIntStateOf(0) }
     var selectedCellRef by remember { mutableStateOf("A1") }
     var selectedCellValue by remember { mutableStateOf("") }
@@ -124,494 +168,392 @@ fun UniversalDocumentViewerScreen(
         selectedSheetIdx = 0
         selectedCellRef = "A1"
         selectedCellValue = ""
-        parsed = withContext(Dispatchers.IO) {
-            parseDocumentOffline(file)
+        searchQuery = ""
+        showSearch = false
+        val loaded = withContext(Dispatchers.IO) { parseDocumentOffline(file) }
+        parsed = loaded
+        if (loaded is ParsedDocumentContent.CodeOrText && loaded.isCode) {
+            theme = ReaderSurfaceTheme.DARK
         }
     }
 
-    // 100% Opaque Root Surface — blocks transparent theme wallpaper bleed-through completely
+    val isSheet = parsed is ParsedDocumentContent.Sheets
+    val isCode = parsed is ParsedDocumentContent.CodeOrText
+    val isWeb = parsed is ParsedDocumentContent.WebPage
+    val isSlides = parsed is ParsedDocumentContent.Slides
+    val allowImmersiveHide = parsed is ParsedDocumentContent.RichDoc || isSlides
+
+    // 100% Opaque Full-Screen Container
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(paperTheme.bg)
+            .background(theme.canvasBg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // ── Opaque Top Header Bar ──
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(paperTheme.cardBg)
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // ── Single Clean Top App Bar ──
+        AnimatedVisibility(
+            visible = showChrome || !allowImmersiveHide || showSearch,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it }
         ) {
-            IconButton(onClick = onNavigateBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = paperTheme.text)
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = file.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = paperTheme.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val subtitle = when (val c = parsed) {
-                    is ParsedDocumentContent.Sheets -> "${c.formatLabel} • ${c.sheets.size} sheet(s)"
-                    is ParsedDocumentContent.RichDoc -> "${c.formatLabel} • Document Reader"
-                    is ParsedDocumentContent.Slides -> "${c.formatLabel} • ${c.slides.size} slides"
-                    is ParsedDocumentContent.WebPage -> "${c.formatLabel} • Offline Preview"
-                    is ParsedDocumentContent.CodeOrText -> "${c.formatLabel} • ${c.lines.size} lines"
-                    else -> file.extension.uppercase()
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = paperTheme.subText,
-                    maxLines = 1
-                )
-            }
-
-            if (parsed is ParsedDocumentContent.WebPage) {
-                IconButton(onClick = { showHtmlSource = !showHtmlSource }) {
-                    Icon(
-                        imageVector = if (showHtmlSource) Icons.Rounded.Language else Icons.Rounded.Code,
-                        contentDescription = "Toggle Source",
-                        tint = paperTheme.accent
-                    )
-                }
-            } else if (parsed !is ParsedDocumentContent.Slides) {
-                IconButton(onClick = { showSearch = !showSearch }) {
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = "Search",
-                        tint = if (showSearch) paperTheme.accent else paperTheme.text
-                    )
-                }
-            }
-
-            IconButton(
-                onClick = {
-                    val copyText = extractCopyableText(parsed, selectedSheetIdx)
-                    if (copyText.isNotBlank()) {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText(file.name, copyText.take(250_000)))
-                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+            Column(modifier = Modifier.fillMaxWidth().background(theme.surfaceBg)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = theme.text)
                     }
-                }
-            ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = paperTheme.text)
-            }
 
-            IconButton(onClick = { FileUtils.openFile(context, file) }) {
-                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open Externally", tint = paperTheme.text)
-            }
-        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = file.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = theme.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val subtitle = when (val c = parsed) {
+                            is ParsedDocumentContent.Sheets -> "${c.formatLabel} • ${c.sheets.size} sheet(s)"
+                            is ParsedDocumentContent.RichDoc -> c.formatLabel
+                            is ParsedDocumentContent.Slides -> "${c.formatLabel} • ${c.slides.size} slides"
+                            is ParsedDocumentContent.WebPage -> "${c.formatLabel} • Offline Preview"
+                            is ParsedDocumentContent.CodeOrText -> "${c.formatLabel} • ${c.lines.size} lines"
+                            else -> file.extension.uppercase()
+                        }
+                        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = theme.subText, maxLines = 1)
+                    }
 
-        HorizontalDivider(color = paperTheme.border)
-
-        // ── Reader Appearance & Typography Toolbar ──
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(paperTheme.cardBg)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Paper / Sepia / Dark Theme Switcher Pills
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ReaderPaperTheme.entries.forEach { t ->
-                    val selected = t == paperTheme
-                    Surface(
-                        onClick = { paperTheme = t },
-                        shape = CircleShape,
-                        color = t.cardBg,
-                        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) t.accent else t.border)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(t.accent)
-                            )
-                            Text(
-                                text = t.label,
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = t.text
+                    if (isWeb) {
+                        IconButton(onClick = { showHtmlSource = !showHtmlSource }) {
+                            Icon(
+                                imageVector = if (showHtmlSource) Icons.Rounded.Language else Icons.Rounded.Code,
+                                contentDescription = "Toggle Source",
+                                tint = theme.accent
                             )
                         }
+                    } else if (!isSlides) {
+                        IconButton(onClick = { showSearch = !showSearch; activeMatchIdx = 0 }) {
+                            Icon(Icons.Rounded.Search, contentDescription = "Find", tint = if (showSearch) theme.accent else theme.text)
+                        }
                     }
-                }
-            }
 
-            // Contextual Right Controls (Font size or Code toggles)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (parsed is ParsedDocumentContent.CodeOrText) {
-                    IconButton(onClick = { showLineNumbers = !showLineNumbers }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            Icons.Rounded.FormatListNumbered,
-                            contentDescription = "Line Numbers",
-                            tint = if (showLineNumbers) paperTheme.accent else paperTheme.subText,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    IconButton(onClick = { showAppearanceSheet = true }) {
+                        Icon(Icons.Rounded.TextFormat, contentDescription = "Display Settings", tint = theme.text)
                     }
-                    IconButton(onClick = { wordWrap = !wordWrap }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.WrapText,
-                            contentDescription = "Word Wrap",
-                            tint = if (wordWrap) paperTheme.accent else paperTheme.subText,
-                            modifier = Modifier.size(18.dp)
-                        )
+
+                    IconButton(
+                        onClick = {
+                            val copyText = extractCopyableText(parsed, selectedSheetIdx)
+                            if (copyText.isNotBlank()) {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText(file.name, copyText.take(250_000)))
+                                Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = theme.text)
+                    }
+
+                    IconButton(onClick = { FileUtils.openFile(context, file) }) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open Externally", tint = theme.text)
                     }
                 }
-                IconButton(
-                    onClick = { fontScale = (fontScale - 0.1f).coerceAtLeast(0.8f) },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(Icons.Rounded.TextDecrease, contentDescription = "Smaller Text", tint = paperTheme.text, modifier = Modifier.size(18.dp))
-                }
-                IconButton(
-                    onClick = { fontScale = (fontScale + 0.1f).coerceAtMost(1.6f) },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(Icons.Rounded.TextIncrease, contentDescription = "Larger Text", tint = paperTheme.text, modifier = Modifier.size(18.dp))
-                }
+                HorizontalDivider(color = theme.border)
             }
         }
 
-        HorizontalDivider(color = paperTheme.border)
-
-        // ── Search Bar ──
-        if (showSearch) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(paperTheme.cardBg)
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Find in ${file.name}...", color = paperTheme.subText) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = paperTheme.text,
-                        unfocusedTextColor = paperTheme.text,
-                        focusedBorderColor = paperTheme.accent,
-                        unfocusedBorderColor = paperTheme.border
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            HorizontalDivider(color = paperTheme.border)
-        }
-
-        // ── Dedicated Viewer Content Area ──
+        // ── Main Viewer Stage ──
         when (val content = parsed) {
             null -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = paperTheme.accent)
+                    CircularProgressIndicator(color = theme.accent)
                 }
             }
 
             is ParsedDocumentContent.Error -> {
-                Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Rounded.Description, null, tint = paperTheme.subText, modifier = Modifier.size(48.dp))
-                        Text(content.message, style = MaterialTheme.typography.bodyMedium, color = paperTheme.text)
+                        Icon(Icons.Rounded.Description, null, tint = theme.subText, modifier = Modifier.size(48.dp))
+                        Text(content.message, style = MaterialTheme.typography.bodyMedium, color = theme.text, textAlign = TextAlign.Center)
                     }
                 }
             }
 
-            // 1. RICH DOCUMENT & EBOOK PAPER VIEWER (.docx, .odt, .doc, .rtf, .epub, .md)
+            // 1. GOOGLE DOCS / APPLE BOOKS STYLE DOCUMENT READER
             is ParsedDocumentContent.RichDoc -> {
-                val filteredBlocks = remember(content, searchQuery) {
-                    if (searchQuery.isBlank()) content.blocks
-                    else content.blocks.filter { blk ->
-                        when (blk) {
+                val listState = rememberLazyListState()
+                val matchIndices = remember(content, searchQuery) {
+                    if (searchQuery.isBlank()) emptyList()
+                    else content.blocks.mapIndexedNotNull { idx, blk ->
+                        val matches = when (blk) {
                             is DocBlock.Heading -> blk.text.contains(searchQuery, true)
                             is DocBlock.Paragraph -> blk.text.contains(searchQuery, true)
                             is DocBlock.TableBlock -> blk.rows.any { r -> r.any { it.contains(searchQuery, true) } }
                             DocBlock.Divider -> false
                         }
+                        if (matches) idx else null
                     }
                 }
+
+                if (showSearch) {
+                    FindInDocumentBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it; activeMatchIdx = 0 },
+                        matchCount = matchIndices.size,
+                        activeMatch = activeMatchIdx,
+                        onPrev = {
+                            if (matchIndices.isNotEmpty()) {
+                                activeMatchIdx = if (activeMatchIdx > 0) activeMatchIdx - 1 else matchIndices.lastIndex
+                                scope.launch { listState.animateScrollToItem(matchIndices[activeMatchIdx]) }
+                            }
+                        },
+                        onNext = {
+                            if (matchIndices.isNotEmpty()) {
+                                activeMatchIdx = (activeMatchIdx + 1) % matchIndices.size
+                                scope.launch { listState.animateScrollToItem(matchIndices[activeMatchIdx]) }
+                            }
+                        },
+                        onClose = { showSearch = false; searchQuery = "" },
+                        theme = theme
+                    )
+                }
+
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(14.dp)
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(theme.surfaceBg)
+                        .pointerInput(Unit) { detectTapGestures(onTap = { showChrome = !showChrome }) },
+                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = paperTheme.cardBg,
-                            border = BorderStroke(1.dp, paperTheme.border),
-                            shadowElevation = 2.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                filteredBlocks.forEach { block ->
-                                    when (block) {
-                                        is DocBlock.Heading -> {
-                                            val sizeSp = when (block.level) {
-                                                1 -> 21f * fontScale
-                                                2 -> 18f * fontScale
-                                                else -> 16f * fontScale
-                                            }
-                                            Text(
-                                                text = block.text,
-                                                fontSize = sizeSp.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = paperTheme.text,
-                                                lineHeight = (sizeSp * 1.3f).sp
-                                            )
-                                        }
-                                        is DocBlock.Paragraph -> {
-                                            val bodySp = 14.5f * fontScale
-                                            Row(verticalAlignment = Alignment.Top) {
-                                                if (block.isBullet) {
-                                                    Text(
-                                                        text = "•  ",
-                                                        fontSize = bodySp.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = paperTheme.accent
-                                                    )
-                                                }
-                                                Text(
-                                                    text = block.text,
-                                                    fontSize = bodySp.sp,
-                                                    lineHeight = (bodySp * 1.48f).sp,
-                                                    color = paperTheme.text,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-                                        }
-                                        is DocBlock.TableBlock -> {
-                                            Column(
+                    itemsIndexed(content.blocks) { _, block ->
+                        when (block) {
+                            is DocBlock.Heading -> {
+                                val sizeSp = when (block.level) {
+                                    1 -> 23f * fontScale
+                                    2 -> 19f * fontScale
+                                    else -> 16.5f * fontScale
+                                }
+                                Text(
+                                    text = highlightQuery(block.text, searchQuery),
+                                    fontFamily = fontChoice.family,
+                                    fontSize = sizeSp.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = theme.text,
+                                    lineHeight = (sizeSp * 1.32f).sp,
+                                    modifier = Modifier.padding(top = if (block.level == 1) 6.dp else 4.dp)
+                                )
+                            }
+
+                            is DocBlock.Paragraph -> {
+                                val bodySp = 15.5f * fontScale
+                                Row(verticalAlignment = Alignment.Top) {
+                                    if (block.isBullet) {
+                                        Text("•  ", fontSize = bodySp.sp, fontWeight = FontWeight.Bold, color = theme.accent)
+                                    }
+                                    Text(
+                                        text = highlightQuery(block.text, searchQuery),
+                                        fontFamily = fontChoice.family,
+                                        fontSize = bodySp.sp,
+                                        lineHeight = (bodySp * 1.62f).sp,
+                                        color = theme.text,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
+                            is DocBlock.TableBlock -> {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = theme.canvasBg,
+                                    border = BorderStroke(1.dp, theme.border),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column {
+                                        block.rows.forEachIndexed { rIdx, row ->
+                                            Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .border(1.dp, paperTheme.border, RoundedCornerShape(8.dp))
+                                                    .background(if (rIdx == 0) theme.accent.copy(alpha = 0.10f) else Color.Transparent)
                                             ) {
-                                                block.rows.forEachIndexed { rIdx, row ->
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .background(if (rIdx == 0) paperTheme.accent.copy(alpha = 0.12f) else Color.Transparent)
-                                                    ) {
-                                                        row.forEach { cell ->
-                                                            Text(
-                                                                text = cell,
-                                                                fontSize = (12.5f * fontScale).sp,
-                                                                fontWeight = if (rIdx == 0) FontWeight.Bold else FontWeight.Normal,
-                                                                color = paperTheme.text,
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .padding(8.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                    if (rIdx < block.rows.lastIndex) {
-                                                        HorizontalDivider(color = paperTheme.border)
-                                                    }
+                                                row.forEach { cell ->
+                                                    Text(
+                                                        text = highlightQuery(cell, searchQuery),
+                                                        fontSize = (13f * fontScale).sp,
+                                                        fontWeight = if (rIdx == 0) FontWeight.Bold else FontWeight.Normal,
+                                                        color = theme.text,
+                                                        modifier = Modifier.weight(1f).padding(10.dp)
+                                                    )
                                                 }
                                             }
-                                        }
-                                        DocBlock.Divider -> {
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(vertical = 8.dp),
-                                                color = paperTheme.border
-                                            )
+                                            if (rIdx < block.rows.lastIndex) HorizontalDivider(color = theme.border)
                                         }
                                     }
                                 }
                             }
+
+                            DocBlock.Divider -> HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = theme.border)
                         }
                     }
                 }
             }
 
-            // 2. SPREADSHEET WORKBOOK VIEWER (.xlsx, .xls, .ods, .csv, .tsv)
+            // 2. EXCEL / GOOGLE SHEETS STYLE SPREADSHEET VIEWER
             is ParsedDocumentContent.Sheets -> {
                 val activeSheet = content.sheets.getOrNull(selectedSheetIdx)
-                Column(modifier = Modifier.fillMaxSize()) {
-                    // Formula / Selected Cell Inspector Bar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(paperTheme.cardBg)
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                val sheetListState = rememberLazyListState()
+                val matchRowIndices = remember(activeSheet, searchQuery) {
+                    if (activeSheet == null || searchQuery.isBlank()) emptyList()
+                    else activeSheet.rows.mapIndexedNotNull { idx, row ->
+                        if (row.any { it.contains(searchQuery, true) }) idx else null
+                    }
+                }
+
+                if (showSearch) {
+                    FindInDocumentBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it; activeMatchIdx = 0 },
+                        matchCount = matchRowIndices.size,
+                        activeMatch = activeMatchIdx,
+                        onPrev = {
+                            if (matchRowIndices.isNotEmpty()) {
+                                activeMatchIdx = if (activeMatchIdx > 0) activeMatchIdx - 1 else matchRowIndices.lastIndex
+                                scope.launch { sheetListState.animateScrollToItem(matchRowIndices[activeMatchIdx] + 1) }
+                            }
+                        },
+                        onNext = {
+                            if (matchRowIndices.isNotEmpty()) {
+                                activeMatchIdx = (activeMatchIdx + 1) % matchRowIndices.size
+                                scope.launch { sheetListState.animateScrollToItem(matchRowIndices[activeMatchIdx] + 1) }
+                            }
+                        },
+                        onClose = { showSearch = false; searchQuery = "" },
+                        theme = theme
+                    )
+                }
+
+                // Formula / Selected Cell Inspector Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(theme.surfaceBg)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFF10B981).copy(alpha = 0.16f)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = paperTheme.accent.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = selectedCellRef,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                color = paperTheme.accent,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
                         Text(
-                            text = selectedCellValue.ifEmpty { "Tap any cell to inspect full value" },
-                            fontSize = 12.sp,
-                            color = if (selectedCellValue.isEmpty()) paperTheme.subText else paperTheme.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            text = selectedCellRef,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = Color(0xFF059669),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
-                    HorizontalDivider(color = paperTheme.border)
+                    Text(
+                        text = selectedCellValue.ifEmpty { "Select a cell to inspect value" },
+                        fontSize = 13.sp,
+                        color = if (selectedCellValue.isEmpty()) theme.subText else theme.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                HorizontalDivider(color = theme.border)
 
-                    if (activeSheet == null || activeSheet.rows.isEmpty()) {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text("Worksheet is empty", color = paperTheme.subText)
-                        }
-                    } else {
-                        val filteredRows = remember(activeSheet, searchQuery) {
-                            if (searchQuery.isBlank()) activeSheet.rows
-                            else activeSheet.rows.filter { r -> r.any { it.contains(searchQuery, true) } }
-                        }
-                        val colCount = remember(filteredRows) { (filteredRows.maxOfOrNull { it.size } ?: 1).coerceAtLeast(1) }
-                        val horizScroll = rememberScrollState()
-                        val cellWidth = (122 * fontScale).dp
-
-                        LazyColumn(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .horizontalScroll(horizScroll)
-                        ) {
-                            // Sticky Column Letter Header (A, B, C, ...)
-                            stickyHeader {
-                                Row(modifier = Modifier.background(paperTheme.cardBg)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(44.dp)
-                                            .height(30.dp)
-                                            .border(0.5.dp, paperTheme.border),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("#", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = paperTheme.subText)
-                                    }
-                                    for (c in 0 until colCount) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(cellWidth)
-                                                .height(30.dp)
-                                                .border(0.5.dp, paperTheme.border),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = columnIndexToLetters(c),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = paperTheme.subText
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            itemsIndexed(filteredRows) { rIdx, row ->
-                                val isHeaderRow = rIdx == 0 && searchQuery.isBlank()
-                                Row(
-                                    modifier = Modifier.background(
-                                        if (isHeaderRow) paperTheme.accent.copy(alpha = 0.12f)
-                                        else if (rIdx % 2 == 1) paperTheme.cardBg
-                                        else paperTheme.bg
-                                    )
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(44.dp)
-                                            .background(paperTheme.cardBg)
-                                            .border(0.5.dp, paperTheme.border)
-                                            .padding(vertical = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("${rIdx + 1}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = paperTheme.subText)
-                                    }
-                                    for (c in 0 until colCount) {
-                                        val cellVal = row.getOrElse(c) { "" }
-                                        val ref = "${columnIndexToLetters(c)}${rIdx + 1}"
-                                        val isSelectedCell = ref == selectedCellRef
-                                        Box(
-                                            modifier = Modifier
-                                                .width(cellWidth)
-                                                .border(
-                                                    width = if (isSelectedCell) 1.5.dp else 0.5.dp,
-                                                    color = if (isSelectedCell) paperTheme.accent else paperTheme.border
-                                                )
-                                                .clickable {
-                                                    selectedCellRef = ref
-                                                    selectedCellValue = cellVal
-                                                }
-                                                .padding(horizontal = 8.dp, vertical = 8.dp)
-                                        ) {
-                                            Text(
-                                                text = cellVal,
-                                                fontSize = (12f * fontScale).sp,
-                                                fontWeight = if (isHeaderRow) FontWeight.Bold else FontWeight.Normal,
-                                                color = paperTheme.text,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                if (activeSheet == null || activeSheet.rows.isEmpty()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("Worksheet is empty", color = theme.subText)
                     }
+                } else {
+                    val colCount = remember(activeSheet) { (activeSheet.rows.maxOfOrNull { it.size } ?: 1).coerceAtLeast(1) }
+                    val horizScroll = rememberScrollState()
+                    val cellWidth = (128 * fontScale).dp
 
-                    // Bottom Sheet Tabs Bar (Excel / Calc style)
-                    if (content.sheets.size > 1) {
-                        HorizontalDivider(color = paperTheme.border)
-                        LazyRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(paperTheme.cardBg),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            itemsIndexed(content.sheets) { idx, sheet ->
-                                val selected = idx == selectedSheetIdx
-                                Surface(
-                                    onClick = {
-                                        selectedSheetIdx = idx
-                                        selectedCellRef = "A1"
-                                        selectedCellValue = sheet.rows.firstOrNull()?.firstOrNull().orEmpty()
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (selected) paperTheme.accent.copy(alpha = 0.16f) else paperTheme.bg,
-                                    border = BorderStroke(1.dp, if (selected) paperTheme.accent else paperTheme.border)
+                    LazyColumn(
+                        state = sheetListState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .horizontalScroll(horizScroll)
+                    ) {
+                        stickyHeader {
+                            Row(modifier = Modifier.background(theme.canvasBg)) {
+                                Box(
+                                    modifier = Modifier.width(46.dp).height(32.dp).border(0.5.dp, theme.border),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    Text("", fontSize = 11.sp)
+                                }
+                                for (c in 0 until colCount) {
+                                    Box(
+                                        modifier = Modifier.width(cellWidth).height(32.dp).border(0.5.dp, theme.border),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Rounded.TableChart, null, tint = if (selected) paperTheme.accent else paperTheme.subText, modifier = Modifier.size(15.dp))
                                         Text(
-                                            text = sheet.name,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) paperTheme.accent else paperTheme.text
+                                            text = columnIndexToLetters(c),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = theme.subText
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        itemsIndexed(activeSheet.rows) { rIdx, row ->
+                            val isHeaderRow = rIdx == 0
+                            Row(
+                                modifier = Modifier.background(
+                                    if (isHeaderRow) Color(0xFF10B981).copy(alpha = 0.10f)
+                                    else if (rIdx % 2 == 1) theme.surfaceBg
+                                    else theme.canvasBg
+                                )
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(46.dp)
+                                        .background(theme.canvasBg)
+                                        .border(0.5.dp, theme.border)
+                                        .padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("${rIdx + 1}", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.subText)
+                                }
+                                for (c in 0 until colCount) {
+                                    val cellVal = row.getOrElse(c) { "" }
+                                    val ref = "${columnIndexToLetters(c)}${rIdx + 1}"
+                                    val isSelected = ref == selectedCellRef
+                                    Box(
+                                        modifier = Modifier
+                                            .width(cellWidth)
+                                            .border(
+                                                width = if (isSelected) 1.8.dp else 0.5.dp,
+                                                color = if (isSelected) Color(0xFF10B981) else theme.border
+                                            )
+                                            .clickable {
+                                                selectedCellRef = ref
+                                                selectedCellValue = cellVal
+                                            }
+                                            .padding(horizontal = 9.dp, vertical = 9.dp)
+                                    ) {
+                                        Text(
+                                            text = highlightQuery(cellVal, searchQuery),
+                                            fontSize = (12.5f * fontScale).sp,
+                                            fontWeight = if (isHeaderRow) FontWeight.Bold else FontWeight.Normal,
+                                            color = theme.text,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -619,69 +561,109 @@ fun UniversalDocumentViewerScreen(
                         }
                     }
                 }
+
+                // Bottom Workbook Sheet Tabs
+                if (content.sheets.size > 1) {
+                    HorizontalDivider(color = theme.border)
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().background(theme.surfaceBg),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(content.sheets) { idx, sheet ->
+                            val selected = idx == selectedSheetIdx
+                            Surface(
+                                onClick = {
+                                    selectedSheetIdx = idx
+                                    selectedCellRef = "A1"
+                                    selectedCellValue = sheet.rows.firstOrNull()?.firstOrNull().orEmpty()
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selected) Color(0xFF10B981).copy(alpha = 0.16f) else theme.canvasBg,
+                                border = BorderStroke(1.dp, if (selected) Color(0xFF10B981) else theme.border)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(Icons.Rounded.TableChart, null, tint = if (selected) Color(0xFF059669) else theme.subText, modifier = Modifier.size(15.dp))
+                                    Text(
+                                        text = sheet.name,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) Color(0xFF059669) else theme.text
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
-            // 3. PRESENTATION SLIDE DECK VIEWER (.pptx, .odp, .ppt)
+            // 3. KEYNOTE / POWERPOINT STYLE SLIDE DECK STAGE
             is ParsedDocumentContent.Slides -> {
                 val pagerState = rememberPagerState(pageCount = { content.slides.size })
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF0E1016))
+                        .pointerInput(Unit) { detectTapGestures(onTap = { showChrome = !showChrome }) },
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(horizontal = 14.dp, vertical = 16.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        HorizontalPager(
-                            state = pagerState,
-                            modifier = Modifier.fillMaxSize()
-                        ) { page ->
+                        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                             val slide = content.slides[page]
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = paperTheme.cardBg,
-                                    border = BorderStroke(1.dp, paperTheme.border),
-                                    shadowElevation = 6.dp,
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = theme.surfaceBg,
+                                    shadowElevation = 12.dp,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .aspectRatio(16f / 10f)
                                 ) {
-                                    LazyColumn(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(20.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        item {
-                                            Text(
-                                                text = "SLIDE ${slide.index} OF ${content.slides.size}",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = paperTheme.accent
-                                            )
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(
-                                                text = slide.title,
-                                                fontSize = (19f * fontScale).sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = paperTheme.text
-                                            )
-                                            HorizontalDivider(modifier = Modifier.padding(top = 8.dp), color = paperTheme.border)
-                                        }
-                                        itemsIndexed(slide.bullets) { _, bullet ->
-                                            Row(verticalAlignment = Alignment.Top) {
-                                                Text("•  ", fontSize = (14f * fontScale).sp, fontWeight = FontWeight.Bold, color = paperTheme.accent)
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .background(theme.accent)
+                                        )
+                                        LazyColumn(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(20.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            item {
                                                 Text(
-                                                    text = bullet,
-                                                    fontSize = (14f * fontScale).sp,
-                                                    lineHeight = (20f * fontScale).sp,
-                                                    color = paperTheme.text,
-                                                    modifier = Modifier.weight(1f)
+                                                    text = slide.title,
+                                                    fontFamily = fontChoice.family,
+                                                    fontSize = (20f * fontScale).sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = theme.text
                                                 )
+                                                HorizontalDivider(modifier = Modifier.padding(top = 8.dp), color = theme.border)
+                                            }
+                                            itemsIndexed(slide.bullets) { _, bullet ->
+                                                Row(verticalAlignment = Alignment.Top) {
+                                                    Text("•  ", fontSize = (14.5f * fontScale).sp, fontWeight = FontWeight.Bold, color = theme.accent)
+                                                    Text(
+                                                        text = bullet,
+                                                        fontFamily = fontChoice.family,
+                                                        fontSize = (14.5f * fontScale).sp,
+                                                        lineHeight = (21f * fontScale).sp,
+                                                        color = theme.text,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -690,30 +672,27 @@ fun UniversalDocumentViewerScreen(
                         }
                     }
 
-                    // Bottom Slide Thumbnail Strip
-                    HorizontalDivider(color = paperTheme.border)
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(paperTheme.cardBg),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        itemsIndexed(content.slides) { idx, slide ->
-                            val selected = idx == pagerState.currentPage
-                            Surface(
-                                onClick = { scope.launch { pagerState.animateScrollToPage(idx) } },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (selected) paperTheme.accent.copy(alpha = 0.16f) else paperTheme.bg,
-                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) paperTheme.accent else paperTheme.border),
-                                modifier = Modifier.width(84.dp).height(52.dp)
+                    AnimatedVisibility(visible = showChrome) {
+                        Column(modifier = Modifier.fillMaxWidth().background(Color(0xFF151822))) {
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(6.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("${idx + 1}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = paperTheme.accent)
-                                    Text(slide.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = paperTheme.text)
+                                itemsIndexed(content.slides) { idx, slide ->
+                                    val selected = idx == pagerState.currentPage
+                                    Surface(
+                                        onClick = { scope.launch { pagerState.animateScrollToPage(idx) } },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (selected) theme.accent.copy(alpha = 0.2f) else Color(0xFF1E2330),
+                                        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) theme.accent else Color.White.copy(alpha = 0.14f)),
+                                        modifier = Modifier.width(86.dp).height(52.dp)
+                                    ) {
+                                        Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                            Text("${idx + 1}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = theme.accent)
+                                            Text(slide.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -721,17 +700,22 @@ fun UniversalDocumentViewerScreen(
                 }
             }
 
-            // 4. OFFLINE HTML / WEB PAGE VIEWER (.html, .htm, .xhtml, .mht)
+            // 4. OFFLINE HTML / MHT VIEWER
             is ParsedDocumentContent.WebPage -> {
                 if (showHtmlSource) {
-                    CodeTextViewerBody(
+                    IdeCodeViewer(
                         lines = content.rawSourceLines,
                         isCode = true,
                         searchQuery = searchQuery,
+                        showSearch = showSearch,
+                        activeMatchIdx = activeMatchIdx,
+                        onQueryChange = { searchQuery = it; activeMatchIdx = 0 },
+                        onActiveMatchChange = { activeMatchIdx = it },
+                        onCloseSearch = { showSearch = false; searchQuery = "" },
                         showLineNumbers = showLineNumbers,
                         wordWrap = wordWrap,
                         fontScale = fontScale,
-                        theme = paperTheme
+                        theme = theme
                     )
                 } else {
                     AndroidView(
@@ -744,77 +728,313 @@ fun UniversalDocumentViewerScreen(
                                 loadDataWithBaseURL(null, content.html, "text/html", "UTF-8", null)
                             }
                         },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().background(Color.White)
                     )
                 }
             }
 
-            // 5. CODE, CONFIG, LOGS, TEXT, VCARD & CALENDAR VIEWER
+            // 5. VS CODE MOBILE STYLE CODE, TEXT, LOG, CONFIG & VCARD VIEWER
             is ParsedDocumentContent.CodeOrText -> {
-                CodeTextViewerBody(
+                IdeCodeViewer(
                     lines = content.lines,
                     isCode = content.isCode,
                     searchQuery = searchQuery,
+                    showSearch = showSearch,
+                    activeMatchIdx = activeMatchIdx,
+                    onQueryChange = { searchQuery = it; activeMatchIdx = 0 },
+                    onActiveMatchChange = { activeMatchIdx = it },
+                    onCloseSearch = { showSearch = false; searchQuery = "" },
                     showLineNumbers = showLineNumbers,
                     wordWrap = wordWrap,
                     fontScale = fontScale,
-                    theme = paperTheme
+                    theme = theme
                 )
+            }
+        }
+    }
+
+    // ── Kindle / Google Docs Style `Aa` Display Settings Sheet ──
+    if (showAppearanceSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showAppearanceSheet = false },
+            sheetState = sheetState,
+            containerColor = theme.surfaceBg,
+            contentColor = theme.text,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text("Display Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+                // Theme Cards
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ReaderSurfaceTheme.entries.forEach { t ->
+                        val selected = t == theme
+                        Surface(
+                            onClick = { theme = t },
+                            shape = RoundedCornerShape(14.dp),
+                            color = t.surfaceBg,
+                            border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) t.accent else t.border),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = t.label,
+                                fontWeight = FontWeight.Bold,
+                                color = t.text,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 12.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Font Size Slider
+                Column {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Text Size", style = MaterialTheme.typography.labelLarge, color = theme.subText)
+                        Text("${(fontScale * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = theme.accent)
+                    }
+                    Slider(
+                        value = fontScale,
+                        onValueChange = { fontScale = it },
+                        valueRange = 0.8f..1.6f,
+                        colors = SliderDefaults.colors(thumbColor = theme.accent, activeTrackColor = theme.accent)
+                    )
+                }
+
+                // Font Family (for Rich Docs & Slides)
+                if (!isSheet && !isCode) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ReaderFontChoice.entries.forEach { choice ->
+                            val selected = choice == fontChoice
+                            Surface(
+                                onClick = { fontChoice = choice },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) theme.accent.copy(alpha = 0.16f) else theme.canvasBg,
+                                border = BorderStroke(1.dp, if (selected) theme.accent else theme.border),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = choice.label,
+                                    fontFamily = choice.family,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) theme.accent else theme.text,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 10.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Code / Text Editor Toggles
+                if (isCode || showHtmlSource) {
+                    HorizontalDivider(color = theme.border)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Show Line Numbers", style = MaterialTheme.typography.bodyMedium, color = theme.text)
+                        Switch(checked = showLineNumbers, onCheckedChange = { showLineNumbers = it })
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Word Wrap", style = MaterialTheme.typography.bodyMedium, color = theme.text)
+                        Switch(checked = wordWrap, onCheckedChange = { wordWrap = it })
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CodeTextViewerBody(
+private fun IdeCodeViewer(
     lines: List<String>,
     isCode: Boolean,
     searchQuery: String,
+    showSearch: Boolean,
+    activeMatchIdx: Int,
+    onQueryChange: (String) -> Unit,
+    onActiveMatchChange: (Int) -> Unit,
+    onCloseSearch: () -> Unit,
     showLineNumbers: Boolean,
     wordWrap: Boolean,
     fontScale: Float,
-    theme: ReaderPaperTheme
+    theme: ReaderSurfaceTheme
 ) {
-    val displayedLines = remember(lines, searchQuery) {
-        if (searchQuery.isBlank()) lines.mapIndexed { idx, s -> (idx + 1) to s }
-        else lines.mapIndexedNotNull { idx, s -> if (s.contains(searchQuery, true)) (idx + 1) to s else null }
-    }
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val horizScroll = rememberScrollState()
-    val fontSizeSp = (if (isCode) 12.5f else 14.5f) * fontScale
+    val fontSizeSp = (if (isCode) 12.5f else 15f) * fontScale
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(if (!wordWrap) Modifier.horizontalScroll(horizScroll) else Modifier),
-        contentPadding = PaddingValues(vertical = 10.dp)
-    ) {
-        itemsIndexed(displayedLines) { _, (lineNum, text) ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                if (showLineNumbers) {
+    val matchLineIndices = remember(lines, searchQuery) {
+        if (searchQuery.isBlank()) emptyList()
+        else lines.mapIndexedNotNull { idx, s -> if (s.contains(searchQuery, true)) idx else null }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(theme.surfaceBg)) {
+        if (showSearch) {
+            FindInDocumentBar(
+                query = searchQuery,
+                onQueryChange = onQueryChange,
+                matchCount = matchLineIndices.size,
+                activeMatch = activeMatchIdx,
+                onPrev = {
+                    if (matchLineIndices.isNotEmpty()) {
+                        val prev = if (activeMatchIdx > 0) activeMatchIdx - 1 else matchLineIndices.lastIndex
+                        onActiveMatchChange(prev)
+                        scope.launch { listState.animateScrollToItem(matchLineIndices[prev]) }
+                    }
+                },
+                onNext = {
+                    if (matchLineIndices.isNotEmpty()) {
+                        val next = (activeMatchIdx + 1) % matchLineIndices.size
+                        onActiveMatchChange(next)
+                        scope.launch { listState.animateScrollToItem(matchLineIndices[next]) }
+                    }
+                },
+                onClose = onCloseSearch,
+                theme = theme
+            )
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (!wordWrap) Modifier.horizontalScroll(horizScroll) else Modifier),
+            contentPadding = PaddingValues(vertical = 10.dp)
+        ) {
+            itemsIndexed(lines) { idx, line ->
+                val isCurrentMatchLine = matchLineIndices.getOrNull(activeMatchIdx) == idx
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (isCurrentMatchLine) theme.accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    if (showLineNumbers) {
+                        Text(
+                            text = "${idx + 1}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = (11f * fontScale).sp,
+                            color = theme.subText.copy(alpha = 0.55f),
+                            modifier = Modifier.width(44.dp)
+                        )
+                    }
                     Text(
-                        text = "$lineNum",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = (11f * fontScale).sp,
-                        color = theme.subText.copy(alpha = 0.65f),
-                        modifier = Modifier.width(42.dp)
+                        text = if (isCode) highlightCodeLine(line, searchQuery, theme) else highlightQuery(line, searchQuery),
+                        fontFamily = if (isCode) FontFamily.Monospace else FontFamily.SansSerif,
+                        fontSize = fontSizeSp.sp,
+                        lineHeight = (fontSizeSp * 1.48f).sp,
+                        color = theme.text,
+                        softWrap = wordWrap,
+                        maxLines = if (wordWrap) Int.MAX_VALUE else 1,
+                        modifier = if (wordWrap) Modifier.weight(1f) else Modifier
                     )
                 }
-                Text(
-                    text = text,
-                    fontFamily = if (isCode) FontFamily.Monospace else FontFamily.SansSerif,
-                    fontSize = fontSizeSp.sp,
-                    lineHeight = (fontSizeSp * 1.45f).sp,
-                    color = theme.text,
-                    softWrap = wordWrap,
-                    maxLines = if (wordWrap) Int.MAX_VALUE else 1,
-                    modifier = if (wordWrap) Modifier.weight(1f) else Modifier
-                )
             }
+        }
+    }
+}
+
+@Composable
+private fun FindInDocumentBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    matchCount: Int,
+    activeMatch: Int,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit,
+    theme: ReaderSurfaceTheme
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(theme.surfaceBg)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = { Text("Find in file...", fontSize = 13.sp, color = theme.subText) },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = theme.text,
+                unfocusedTextColor = theme.text,
+                focusedBorderColor = theme.accent,
+                unfocusedBorderColor = theme.border
+            ),
+            modifier = Modifier.weight(1f)
+        )
+        if (query.isNotBlank()) {
+            Text(
+                text = if (matchCount == 0) "0/0" else "${activeMatch + 1}/$matchCount",
+                style = MaterialTheme.typography.labelSmall,
+                color = theme.subText,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            IconButton(onClick = onPrev, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Previous", tint = theme.text)
+            }
+            IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Next", tint = theme.text)
+            }
+        }
+        IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Rounded.Close, contentDescription = "Close Search", tint = theme.subText)
+        }
+    }
+    HorizontalDivider(color = theme.border)
+}
+
+private val CodeKeywordRegex = Regex("\\b(fun|val|var|class|interface|object|package|import|return|if|else|when|for|while|try|catch|public|private|internal|override|suspend|true|false|null|def|const|let|async|await|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\\b")
+private val CodeStringRegex = Regex("\"([^\"\\\\]|\\\\.)*\"|'([^'\\\\]|\\\\.)*'")
+private val CodeNumberRegex = Regex("\\b\\d+(\\.\\d+)?\\b")
+
+private fun highlightCodeLine(line: String, query: String, theme: ReaderSurfaceTheme): AnnotatedString {
+    val trimmed = line.trimStart()
+    return buildAnnotatedString {
+        append(line)
+        if (trimmed.startsWith("//") || trimmed.startsWith("#") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
+            addStyle(SpanStyle(color = theme.syntaxComment), 0, line.length)
+        } else {
+            CodeKeywordRegex.findAll(line).forEach { m ->
+                addStyle(SpanStyle(color = theme.syntaxKeyword, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
+            }
+            CodeNumberRegex.findAll(line).forEach { m ->
+                addStyle(SpanStyle(color = theme.syntaxNumber), m.range.first, m.range.last + 1)
+            }
+            CodeStringRegex.findAll(line).forEach { m ->
+                addStyle(SpanStyle(color = theme.syntaxString), m.range.first, m.range.last + 1)
+            }
+        }
+        if (query.isNotBlank()) {
+            var idx = line.indexOf(query, ignoreCase = true)
+            while (idx >= 0) {
+                addStyle(SpanStyle(background = Color(0xFFFACC15), color = Color.Black, fontWeight = FontWeight.Bold), idx, idx + query.length)
+                idx = line.indexOf(query, startIndex = idx + query.length, ignoreCase = true)
+            }
+        }
+    }
+}
+
+private fun highlightQuery(text: String, query: String): AnnotatedString {
+    if (query.isBlank()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        var idx = text.indexOf(query, ignoreCase = true)
+        while (idx >= 0) {
+            addStyle(SpanStyle(background = Color(0xFFFACC15), color = Color.Black, fontWeight = FontWeight.Bold), idx, idx + query.length)
+            idx = text.indexOf(query, startIndex = idx + query.length, ignoreCase = true)
         }
     }
 }
