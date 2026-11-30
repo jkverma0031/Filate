@@ -941,7 +941,7 @@ fun HomeScreen(
             title = if (isStudioScanMode) "Document Scanner" else "Image to PDF Studio",
             pages = scannedPages,
             defaultFileName = if (isStudioScanMode) "Scanned_${System.currentTimeMillis()}" else "Images_${System.currentTimeMillis()}",
-            defaultFilter = if (isStudioScanMode) ScanFilter.DOCUMENT_BW else ScanFilter.ORIGINAL,
+            defaultFilter = ScanFilter.ORIGINAL,
             onAddImagesClick = { imagePickerLauncher.launch("image/*") },
             onTakePhotoClick = { launchScanPdf() },
             onDismiss = {
