@@ -983,18 +983,10 @@ fun VideoPlayerScreen(
                     GlassCircleIconButton(
                         icon = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous",
-                        sizeDp = 44,
+                        sizeDp = 48,
                         onClick = { currentIndex = if (currentIndex > 0) currentIndex - 1 else siblingVideos.lastIndex }
                     )
                 }
-
-                GlassCircleIconButton(
-                    icon = Icons.Rounded.Replay10,
-                    contentDescription = "Rewind 10s",
-                    sizeDp = 50,
-                    iconSizeDp = 28,
-                    onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }
-                )
 
                 val playScale by animateFloatAsState(targetValue = if (isPlaying) 1f else 1.06f, label = "playScale")
                 val isEnded = playbackState == Player.STATE_ENDED
@@ -1030,19 +1022,11 @@ fun VideoPlayerScreen(
                     }
                 }
 
-                GlassCircleIconButton(
-                    icon = Icons.Rounded.Forward10,
-                    contentDescription = "Forward 10s",
-                    sizeDp = 50,
-                    iconSizeDp = 28,
-                    onClick = { exoPlayer.seekTo((exoPlayer.currentPosition + 10_000L).coerceAtMost(exoPlayer.duration.coerceAtLeast(0L))) }
-                )
-
                 if (siblingVideos.size > 1) {
                     GlassCircleIconButton(
                         icon = Icons.Rounded.SkipNext,
                         contentDescription = "Next",
-                        sizeDp = 44,
+                        sizeDp = 48,
                         onClick = { currentIndex = if (currentIndex < siblingVideos.lastIndex) currentIndex + 1 else 0 }
                     )
                 }
