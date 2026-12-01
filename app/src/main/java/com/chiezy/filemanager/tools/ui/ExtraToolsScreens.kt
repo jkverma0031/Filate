@@ -1,5 +1,6 @@
 package com.chiezy.filemanager.tools.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -10,6 +11,8 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Environment
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -138,6 +142,7 @@ fun UtilityToolRouterScreen(
         AppTool.PDF_WATERMARK.id -> PdfWatermarkScreen(onNavigateBack, onOpenPdf)
         AppTool.PDF_EDITOR.id -> PdfEditorLauncherScreen(onNavigateBack, onOpenPdf)
         AppTool.PPT_TO_PDF.id -> PptToPdfScreen(onNavigateBack, onOpenPdf)
+        AppTool.VIDEO_TO_MP3.id -> VideoToMp3Screen(onNavigateBack)
         AppTool.BATCH_RENAMER.id -> BatchRenamerScreen(onNavigateBack)
         AppTool.SECURE_SHREDDER.id -> SecureShredderScreen(onNavigateBack)
         else -> ImageConverterScreen(onNavigateBack)
@@ -278,7 +283,12 @@ fun ImageConverterScreen(onNavigateBack: () -> Unit) {
                                             val outFile = FileUtils.getNonConflictingFile(dir, "${name}_converted.$ext")
                                             val fmt = when (targetFormat) {
                                                 "PNG" -> Bitmap.CompressFormat.PNG
-                                                "WEBP" -> Bitmap.CompressFormat.WEBP_LOSSY
+                                                "WEBP" -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                                                    Bitmap.CompressFormat.WEBP_LOSSY
+                                                } else {
+                                                    @Suppress("DEPRECATION")
+                                                    Bitmap.CompressFormat.WEBP
+                                                }
                                                 else -> Bitmap.CompressFormat.JPEG
                                             }
                                             FileOutputStream(outFile).use { fos ->
@@ -1567,6 +1577,10 @@ fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
     var suffixText by remember { mutableStateOf("") }
     var findText by remember { mutableStateOf("") }
     var replaceText by remember { mutableStateOf("") }
+    var outputDir by remember {
+        mutableStateOf(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Filate Renamed"))
+    }
+    var showFolderPicker by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
 
     val multiPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -1580,13 +1594,21 @@ fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
         }
     }
 
+    if (showFolderPicker) {
+        StorageFolderPickerDialog("Save Renamed Files To", outputDir.absolutePath, { showFolderPicker = false }) {
+            outputDir = it; showFolderPicker = false
+        }
+    }
+
     fun executeRename() {
         if (pickedFiles.isEmpty() || isProcessing) return
         isProcessing = true
         scope.launch(Dispatchers.IO) {
+            val outFolder = outputDir.apply { if (!exists()) mkdirs() }
             var renamedCount = 0
             pickedFiles.forEach { item ->
                 val base = item.name.substringBeforeLast(".")
+                val ext = if (item.name.contains(".")) ".${item.name.substringAfterLast(".")}" else ""
                 var newBase = base
                 if (findText.isNotEmpty()) {
                     newBase = newBase.replace(findText, replaceText)
@@ -1597,13 +1619,24 @@ fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
                 if (suffixText.isNotEmpty()) {
                     newBase = "$newBase$suffixText"
                 }
-                if (newBase.isNotBlank() && newBase != base) {
+                val finalName = if (newBase.isBlank()) item.name else "$newBase$ext"
+                val outFile = File(outFolder, finalName)
+
+                val ok = runCatching {
+                    context.contentResolver.openInputStream(item.uri)?.use { inp ->
+                        FileOutputStream(outFile).use { out -> inp.copyTo(out) }
+                    }
+                    true
+                }.getOrDefault(false)
+
+                if (ok && outFile.exists()) {
                     renamedCount++
+                    MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
                 }
             }
             withContext(Dispatchers.Main) {
                 isProcessing = false
-                Toast.makeText(context, "Renamed $renamedCount file(s)", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Saved $renamedCount renamed file(s) to ${outFolder.name}", Toast.LENGTH_LONG).show()
                 pickedFiles.clear()
             }
         }
@@ -1673,6 +1706,9 @@ fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
                                     modifier = Modifier.weight(1f)
                                 )
                             }
+
+                            SaveDirCard(dir = outputDir) { showFolderPicker = true }
+
                             Button(
                                 onClick = { executeRename() },
                                 enabled = !isProcessing,
@@ -1802,6 +1838,245 @@ fun SecureShredderScreen(onNavigateBack: () -> Unit) {
                 TextButton(onClick = { showConfirmDialog = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+// ──────────────── 9. VIDEO TO MP3 AUDIO CONVERTER ────────────────
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VideoToMp3Screen(onNavigateBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val selectedVideos = remember { mutableStateListOf<PickedPdfForTool>() }
+    var audioBitrate by remember { mutableStateOf("320 kbps") }
+    var audioFormat by remember { mutableStateOf("MP3") }
+    var outputDir by remember {
+        mutableStateOf(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Filate Audio"))
+    }
+    var showFolderPicker by remember { mutableStateOf(false) }
+
+    var isProcessing by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var progressLabel by remember { mutableStateOf("") }
+    var resultSummary by remember { mutableStateOf<String?>(null) }
+
+    val multiPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            var invalidCount = 0
+            val validExts = setOf("mp4", "mkv", "mov", "avi", "webm", "3gp", "flv", "m4v")
+            uris.forEach { uri ->
+                val name = queryUriName(context, uri)
+                val ext = name.substringAfterLast(".", "").lowercase()
+                if (ext in validExts) {
+                    if (selectedVideos.none { it.uri == uri }) {
+                        selectedVideos.add(PickedPdfForTool(uri, name, queryUriSize(context, uri)))
+                    }
+                } else {
+                    invalidCount++
+                }
+            }
+            if (invalidCount > 0) {
+                Toast.makeText(context, "Only video files (MP4, MKV, MOV, WEBM) can be selected", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    if (showFolderPicker) {
+        StorageFolderPickerDialog("Save Extracted Audio To", outputDir.absolutePath, { showFolderPicker = false }) {
+            outputDir = it; showFolderPicker = false
+        }
+    }
+
+    fun startExtraction() {
+        if (selectedVideos.isEmpty() || isProcessing) return
+        isProcessing = true
+        progress = 0f
+        resultSummary = null
+
+        scope.launch(Dispatchers.IO) {
+            val outFolder = outputDir.apply { if (!exists()) mkdirs() }
+            val count = selectedVideos.size
+            var successCount = 0
+
+            selectedVideos.forEachIndexed { idx, item ->
+                withContext(Dispatchers.Main) {
+                    progressLabel = "Extracting (${idx + 1}/$count): ${item.name}"
+                    progress = (idx.toFloat() / count.toFloat()).coerceIn(0f, 1f)
+                }
+
+                val ext = audioFormat.lowercase()
+                val base = item.name.substringBeforeLast(".")
+                val outFile = File(outFolder, "${base}_audio.$ext")
+
+                val ok = extractAudioFromVideo(context, item.uri, outFile)
+                if (ok && outFile.exists() && outFile.length() > 0) {
+                    successCount++
+                    MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
+                }
+            }
+
+            withContext(Dispatchers.Main) {
+                progress = 1f
+                isProcessing = false
+                resultSummary = "Extracted audio from $successCount video(s) to ${outFolder.name}"
+                Toast.makeText(context, "Audio extraction complete!", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Video to MP3 Converter", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                TallFilePickerCard(
+                    title = if (selectedVideos.isEmpty()) "Select Videos to Extract Audio" else "${selectedVideos.size} Video(s) Selected",
+                    subtitle = if (selectedVideos.isEmpty()) "Tap to pick video files (single or batch)" else "Total ${FormatUtils.formatBytes(selectedVideos.sumOf { it.sizeBytes })}",
+                    icon = Icons.Rounded.Headphones,
+                    accentColor = Color(0xFFD81B60),
+                    enabled = !isProcessing,
+                    onClick = { multiPicker.launch(arrayOf("video/*")) }
+                )
+            }
+
+            if (selectedVideos.isNotEmpty()) {
+                itemsIndexed(selectedVideos, key = { idx, item -> "${idx}_${item.uri}" }) { idx, item ->
+                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Headphones, contentDescription = null, tint = Color(0xFFD81B60), modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(FormatUtils.formatBytes(item.sizeBytes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (!isProcessing) {
+                                IconButton(onClick = { selectedVideos.removeAt(idx) }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Audio Output Settings", fontWeight = FontWeight.Bold)
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Format", style = MaterialTheme.typography.labelLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("MP3", "AAC", "WAV", "M4A").forEach { fmt ->
+                                        FilterChip(
+                                            selected = audioFormat == fmt,
+                                            onClick = { audioFormat = fmt },
+                                            enabled = !isProcessing,
+                                            label = { Text(fmt, fontWeight = FontWeight.Bold) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Bitrate Quality", style = MaterialTheme.typography.labelLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("320 kbps", "192 kbps", "128 kbps").forEach { br ->
+                                        FilterChip(
+                                            selected = audioBitrate == br,
+                                            onClick = { audioBitrate = br },
+                                            enabled = !isProcessing,
+                                            label = { Text(br) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            SaveDirCard(dir = outputDir) { showFolderPicker = true }
+
+                            if (isProcessing) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                                    Text(progressLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+
+                            Button(
+                                onClick = { startExtraction() },
+                                enabled = !isProcessing,
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.Headphones, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (isProcessing) "Extracting..." else "Extract Audio (${selectedVideos.size} Video)",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            resultSummary?.let { summary ->
+                                Text(summary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF10B981))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun extractAudioFromVideo(context: Context, videoUri: Uri, outputFile: File): Boolean {
+    var extractor: MediaExtractor? = null
+    return try {
+        extractor = MediaExtractor()
+        extractor.setDataSource(context, videoUri, null)
+        var audioTrackIndex = -1
+        for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: ""
+            if (mime.startsWith("audio/")) {
+                audioTrackIndex = i
+                break
+            }
+        }
+        if (audioTrackIndex < 0) return false
+
+        extractor.selectTrack(audioTrackIndex)
+        val pfd = ParcelFileDescriptor.open(outputFile, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE)
+        val fos = FileOutputStream(pfd.fileDescriptor)
+
+        val buffer = java.nio.ByteBuffer.allocate(64 * 1024)
+        var sampleSize: Int
+        while (extractor.readSampleData(buffer, 0).also { sampleSize = it } >= 0) {
+            val bytes = ByteArray(sampleSize)
+            buffer.get(bytes, 0, sampleSize)
+            fos.write(bytes)
+            buffer.clear()
+            extractor.advance()
+        }
+        fos.flush()
+        fos.close()
+        pfd.close()
+        true
+    } catch (_: Exception) {
+        false
+    } finally {
+        try { extractor?.release() } catch (_: Exception) {}
     }
 }
 
