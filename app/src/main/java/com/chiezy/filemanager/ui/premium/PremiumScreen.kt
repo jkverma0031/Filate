@@ -214,17 +214,19 @@ fun PremiumScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Side-by-Side Points
+                    // Side-by-Side Points (6 Genuine Points)
                     Row(modifier = Modifier.fillMaxWidth()) {
                         // Free Side Points
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             PlanPointRow("Basic File Manager", isPro = false)
                             PlanPointRow("Ad-Supported Tools", isPro = false)
                             PlanPointRow("Classic Theme Only", isPro = false)
-                            PlanPointRow("Standard Speed", isPro = false)
+                            PlanPointRow("Standard Processing", isPro = false)
+                            PlanPointRow("Standard PIN Lock", isPro = false)
+                            PlanPointRow("Manual File Clean", isPro = false)
                         }
 
                         Spacer(modifier = Modifier.width(8.dp))
@@ -232,18 +234,20 @@ fun PremiumScreen(
                         // Pro Side Points
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             PlanPointRow("All 11 Pro Tools", isPro = true, accent = goldAccent)
                             PlanPointRow("100% Ad-Free App", isPro = true, accent = goldAccent)
                             PlanPointRow("All 20+ Premium Themes", isPro = true, accent = goldAccent)
                             PlanPointRow("High-Speed Processing", isPro = true, accent = goldAccent)
+                            PlanPointRow("Fingerprint & Biometrics", isPro = true, accent = goldAccent)
+                            PlanPointRow("Smart 1-Tap Storage Clean", isPro = true, accent = goldAccent)
                         }
                     }
                 }
             }
 
-            // ── 3 Subscription Options (Weekly, Monthly, Yearly) - Spacious Equal Height Cards ──
+            // ── 3 Subscription Options (Weekly, Monthly, Yearly) - Spacious Equal Height Cards (128.dp) ──
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -275,27 +279,42 @@ fun PremiumScreen(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(112.dp)
+                                .height(128.dp)
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.SpaceBetween
                             ) {
-                                if (plan.badge != null) {
-                                    Surface(shape = CircleShape, color = goldAccent) {
-                                        Text(
-                                            text = plan.badge,
-                                            fontSize = 8.5.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color.Black,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    if (plan.badge != null) {
+                                        Surface(shape = CircleShape, color = goldAccent) {
+                                            Text(
+                                                text = plan.badge,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.Black,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
                                     }
-                                } else {
-                                    Spacer(modifier = Modifier.height(14.dp))
+
+                                    if (plan.discountBadge != null) {
+                                        Surface(shape = CircleShape, color = Color(0xFF10B981)) {
+                                            Text(
+                                                text = plan.discountBadge,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
                                 }
 
                                 Text(
@@ -308,7 +327,7 @@ fun PremiumScreen(
 
                                 Text(
                                     text = playPrice,
-                                    style = MaterialTheme.typography.headlineSmall,
+                                    style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (isSelected) goldAccent else MaterialTheme.colorScheme.onSurface
                                 )
@@ -317,7 +336,8 @@ fun PremiumScreen(
                                     text = plan.periodLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 10.sp
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -415,7 +435,7 @@ private fun PlanPointRow(
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = if (isPro) FontWeight.Bold else FontWeight.Medium,
             color = if (isPro) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

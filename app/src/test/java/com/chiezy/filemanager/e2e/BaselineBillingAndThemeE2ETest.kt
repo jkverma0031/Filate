@@ -56,11 +56,13 @@ class BaselineBillingAndThemeE2ETest {
         assertEquals("₹249", SubscriptionPlan.MONTHLY.priceDisplay)
         assertEquals(30, SubscriptionPlan.MONTHLY.durationDays)
         assertEquals("MOST POPULAR", SubscriptionPlan.MONTHLY.badge)
+        assertEquals("SAVE 17%", SubscriptionPlan.MONTHLY.discountBadge)
 
         assertEquals("yearly", SubscriptionPlan.YEARLY.id)
         assertEquals("₹2499", SubscriptionPlan.YEARLY.priceDisplay)
         assertEquals(365, SubscriptionPlan.YEARLY.durationDays)
         assertEquals("BEST VALUE", SubscriptionPlan.YEARLY.badge)
+        assertEquals("SAVE 31%", SubscriptionPlan.YEARLY.discountBadge)
 
         assertTrue(SubscriptionPlan.WEEKLY.durationDays < SubscriptionPlan.MONTHLY.durationDays)
         assertTrue(SubscriptionPlan.MONTHLY.durationDays < SubscriptionPlan.YEARLY.durationDays)

@@ -8,6 +8,7 @@ enum class SubscriptionPlan(
     val priceDisplay: String,
     val periodLabel: String,
     val badge: String?,
+    val discountBadge: String?,
     val durationDays: Int
 ) {
     WEEKLY(
@@ -16,6 +17,7 @@ enum class SubscriptionPlan(
         priceDisplay = "₹69",
         periodLabel = "per week",
         badge = null,
+        discountBadge = null,
         durationDays = 7
     ),
     MONTHLY(
@@ -24,6 +26,7 @@ enum class SubscriptionPlan(
         priceDisplay = "₹249",
         periodLabel = "per month",
         badge = "MOST POPULAR",
+        discountBadge = "SAVE 17%",
         durationDays = 30
     ),
     YEARLY(
@@ -32,6 +35,7 @@ enum class SubscriptionPlan(
         priceDisplay = "₹2499",
         periodLabel = "per year",
         badge = "BEST VALUE",
+        discountBadge = "SAVE 31%",
         durationDays = 365
     )
 }
