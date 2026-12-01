@@ -456,6 +456,15 @@ fun HomeScreen(
                             )
                         }
 
+                        // Filate Share Shortcut Action
+                        IconButton(onClick = onNavigateToLocalTransfer) {
+                            Icon(
+                                imageVector = Icons.Rounded.SwapHoriz,
+                                contentDescription = "Filate Share",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
                         // Settings Action
                         IconButton(onClick = onNavigateToSettings) {
                             Icon(
@@ -582,7 +591,31 @@ fun HomeScreen(
                     }
                 }
 
-                // ── Section 1: Tools Grid (4x2 Quick Tools) ──
+                // ── Section 1: Categories Grid (Placed above Tools) ──
+                Column {
+                    Text(
+                        text = "Categories",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    CategoriesGrid(
+                        categoryCounts = uiState.categoryCounts,
+                        onCategoryClick = { category ->
+                            when (category) {
+                                FileCategory.DOWNLOADS -> {
+                                    val dir = File(viewModel.getDownloadsPath())
+                                    if (!dir.exists()) dir.mkdirs()
+                                    onNavigateToBrowser(dir.absolutePath)
+                                }
+                                else -> onNavigateToCategory(category.name)
+                            }
+                        }
+                    )
+                }
+
+                // ── Section 2: Tools Grid (4x2 Quick Tools) ──
                 Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -622,7 +655,7 @@ fun HomeScreen(
                     )
                 }
 
-                // ── Section 2: Storage (Internal, SD Card, Private Vault) ──
+                // ── Section 3: Storage (Internal, SD Card, Private Vault) ──
                 Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -664,30 +697,6 @@ fun HomeScreen(
                         },
                         onCloudClick = { showCloudDialog = true },
                         onPrivateVaultClick = onNavigateToPrivateStorage
-                    )
-                }
-
-                // ── Section 3: Categories Grid ──
-                Column {
-                    Text(
-                        text = "Categories",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    CategoriesGrid(
-                        categoryCounts = uiState.categoryCounts,
-                        onCategoryClick = { category ->
-                            when (category) {
-                                FileCategory.DOWNLOADS -> {
-                                    val dir = File(viewModel.getDownloadsPath())
-                                    if (!dir.exists()) dir.mkdirs()
-                                    onNavigateToBrowser(dir.absolutePath)
-                                }
-                                else -> onNavigateToCategory(category.name)
-                            }
-                        }
                     )
                 }
 
@@ -979,24 +988,14 @@ fun HomeScreen(
                         style = MaterialTheme.typography.bodyMedium
                     )
 
-                    fun launchCloud(pkg: String, webFallback: String) {
+                    fun launchCloud(appName: String, pkg: String) {
                         showCloudDialog = false
                         val intent = context.packageManager.getLaunchIntentForPackage(pkg)
                         if (intent != null) {
                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             context.startActivity(intent)
                         } else {
-                            try {
-                                val marketIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$pkg")).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(marketIntent)
-                            } catch (_: Exception) {
-                                val webIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(webFallback)).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(webIntent)
-                            }
+                            Toast.makeText(context, "$appName is not installed on this device", Toast.LENGTH_SHORT).show()
                         }
                     }
 
@@ -1004,7 +1003,7 @@ fun HomeScreen(
                         name = "Google Drive",
                         packageName = "com.google.android.apps.docs",
                         onLaunch = { pkg ->
-                            launchCloud(pkg, "https://drive.google.com")
+                            launchCloud("Google Drive", pkg)
                         }
                     )
 
@@ -1012,7 +1011,7 @@ fun HomeScreen(
                         name = "Microsoft OneDrive",
                         packageName = "com.microsoft.skydrive",
                         onLaunch = { pkg ->
-                            launchCloud(pkg, "https://onedrive.live.com")
+                            launchCloud("Microsoft OneDrive", pkg)
                         }
                     )
 
@@ -1020,7 +1019,7 @@ fun HomeScreen(
                         name = "Dropbox",
                         packageName = "com.dropbox.android",
                         onLaunch = { pkg ->
-                            launchCloud(pkg, "https://www.dropbox.com")
+                            launchCloud("Dropbox", pkg)
                         }
                     )
                 }
@@ -1944,12 +1943,12 @@ private fun CompactPdfToolTile(
                     color = Color(0xFFD4AF37),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
+                        .padding(5.dp)
                         .size(18.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.Lock,
+                            imageVector = Icons.Rounded.WorkspacePremium,
                             contentDescription = "Pro",
                             tint = Color.Black,
                             modifier = Modifier.size(11.dp)

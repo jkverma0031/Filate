@@ -327,17 +327,17 @@ private fun ToolGridCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(themeStyle.cardBorderWidth, themeStyle.cardBorderColor),
         modifier = Modifier
             .fillMaxWidth()
-            .height(138.dp)
+            .height(108.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -347,42 +347,42 @@ private fun ToolGridCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(accent.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(17.dp))
                 }
 
                 when {
                     tool.isFreeByDefault -> {
                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) {
-                            Text("FREE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp), fontSize = 10.sp)
+                            Text("FREE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 9.sp)
                         }
                     }
                     isOwnedPermanently -> {
                         Surface(shape = CircleShape, color = Color(0xFF10B981).copy(alpha = 0.16f)) {
-                            Text("Owned", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF10B981), modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp), fontSize = 10.sp)
+                            Text("Owned", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF10B981), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 9.sp)
                         }
                     }
                     isProActive -> {
                         Surface(shape = CircleShape, color = Color(0xFFD4AF37)) {
-                            Text("PRO", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color.Black, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp), fontSize = 10.sp)
+                            Text("PRO", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color.Black, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 9.sp)
                         }
                     }
                     else -> {
                         Surface(shape = CircleShape, color = Color(0xFFD4AF37).copy(alpha = 0.2f), border = BorderStroke(1.dp, Color(0xFFD4AF37).copy(alpha = 0.7f))) {
-                            Text(priceText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37), modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp), fontSize = 10.sp)
+                            Text(priceText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 9.sp)
                         }
                     }
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = tool.displayName,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -392,9 +392,9 @@ private fun ToolGridCard(
                     text = tool.shortDescription,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    lineHeight = 13.sp
+                    fontSize = 10.sp
                 )
             }
         }

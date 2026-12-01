@@ -184,7 +184,7 @@ enum class AppTool(
     ),
     LOCAL_TRANSFER(
         id = "local_transfer",
-        displayName = "Filate Local Share",
+        displayName = "Filate Share",
         shortDescription = "Transfer files at ultra-fast Wi-Fi speeds between devices with zero mobile data",
         category = ToolCategory.FILE_UTILITIES,
         isFreeByDefault = true,
