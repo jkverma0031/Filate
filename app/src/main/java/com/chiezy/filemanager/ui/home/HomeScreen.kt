@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
@@ -175,9 +176,9 @@ fun HomeScreen(
     onNavigateToApkInstaller: (String) -> Unit = {},
     onNavigateToDocToPdf: (String) -> Unit = {},
     onNavigateToUtilityTool: (String) -> Unit = {},
-    onNavigateToAppDownloader: () -> Unit = {},
     onNavigateToPremium: () -> Unit = {},
     onNavigateToThemes: () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
     viewModel: HomeViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -477,7 +478,8 @@ fun HomeScreen(
                     )
                 }
             }
-        }
+        },
+        bottomBar = bottomBar
     ) { padding ->
         if (uiState.isLoading && uiState.storageInfo.totalBytes == 0L) {
             Box(
@@ -718,7 +720,13 @@ fun HomeScreen(
                                 lockedToolForSheet = AppTool.IMAGE_WATERMARK
                             }
                         },
-                        onDownloaderClick = onNavigateToAppDownloader
+                        onVideoToMp3Click = {
+                            if (subscriptionState.isToolUnlocked(AppTool.VIDEO_TO_MP3)) {
+                                onNavigateToUtilityTool(AppTool.VIDEO_TO_MP3.id)
+                            } else {
+                                lockedToolForSheet = AppTool.VIDEO_TO_MP3
+                            }
+                        }
                     )
                 }
 
@@ -1661,7 +1669,7 @@ private fun PdfToolsSection(
     onPdfEditorClick: () -> Unit,
     onPdfCompressClick: () -> Unit,
     onWatermarkClick: () -> Unit,
-    onDownloaderClick: () -> Unit
+    onVideoToMp3Click: () -> Unit
 ) {
     val themeStyle = LocalThemeStyle.current
 
@@ -1774,11 +1782,11 @@ private fun PdfToolsSection(
                 modifier = Modifier.weight(1f)
             )
             CompactPdfToolTile(
-                icon = Icons.Rounded.Download,
-                iconTint = resolveTileColor(themeStyle, 5, Color(0xFF0288D1)),
-                title = "Downloader",
-                isLocked = false,
-                onClick = onDownloaderClick,
+                icon = Icons.Rounded.Headphones,
+                iconTint = resolveTileColor(themeStyle, 5, Color(0xFFD81B60)),
+                title = "Video to MP3",
+                isLocked = !subscriptionState.isToolUnlocked(AppTool.VIDEO_TO_MP3),
+                onClick = onVideoToMp3Click,
                 modifier = Modifier.weight(1f)
             )
         }

@@ -46,9 +46,6 @@ data class LocalTransferRoute(val receiveUrl: String = "")
 data class DocumentViewerRoute(val filePath: String)
 
 @Serializable
-data class AppDownloaderRoute(val initialUrl: String = "", val localApkPath: String = "")
-
-@Serializable
 data class DocToPdfRoute(val mode: String = "docx")
 
 @Serializable

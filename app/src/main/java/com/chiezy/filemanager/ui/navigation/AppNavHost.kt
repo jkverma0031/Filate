@@ -7,7 +7,30 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -21,32 +44,77 @@ import com.chiezy.filemanager.tools.ui.UtilityToolRouterScreen
 import com.chiezy.filemanager.ui.analyzer.StorageAnalyzerScreen
 import com.chiezy.filemanager.ui.browser.BrowserScreen
 import com.chiezy.filemanager.ui.cleaner.CleanerScreen
-import com.chiezy.filemanager.ui.downloader.AppDownloaderScreen
 import com.chiezy.filemanager.ui.editor.ImageEditorScreen
 import com.chiezy.filemanager.ui.home.HomeScreen
-import com.chiezy.filemanager.ui.lock.LockGateScreen
 import com.chiezy.filemanager.ui.permission.PermissionGateScreen
 import com.chiezy.filemanager.ui.player.AudioPlayerScreen
 import com.chiezy.filemanager.ui.player.VideoPlayerScreen
 import com.chiezy.filemanager.ui.privatevault.PrivateStorageScreen
 import com.chiezy.filemanager.ui.privatevault.PrivateVaultSettingsScreen
+import com.chiezy.filemanager.ui.recent.RecentFilesScreen
 import com.chiezy.filemanager.ui.scanner.BarcodeScannerScreen
 import com.chiezy.filemanager.ui.search.SearchScreen
 import com.chiezy.filemanager.ui.settings.SettingsScreen
 import com.chiezy.filemanager.ui.transfer.LocalTransferScreen
 import com.chiezy.filemanager.ui.trash.TrashScreen
-import com.chiezy.filemanager.ui.recent.RecentFilesScreen
 import com.chiezy.filemanager.ui.viewer.ImageViewerScreen
 import com.chiezy.filemanager.ui.viewer.PdfViewerScreen
 import com.chiezy.filemanager.ui.viewer.UniversalDocumentViewerScreen
+import com.chiezy.filemanager.util.FileUtils
+import java.io.File
 
 private val SmoothEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+@Composable
+fun AppBottomNavigationBar(
+    activeTab: String,
+    onNavigateHome: () -> Unit,
+    onNavigateRecents: () -> Unit,
+    onNavigateTools: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 8.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NavigationBarItem(
+                selected = activeTab == "home",
+                onClick = onNavigateHome,
+                icon = { Icon(if (activeTab == "home") Icons.Rounded.Home else Icons.Outlined.Home, contentDescription = "Home") },
+                label = { Text("Home", fontWeight = if (activeTab == "home") FontWeight.Bold else FontWeight.Medium) }
+            )
+            NavigationBarItem(
+                selected = activeTab == "recents",
+                onClick = onNavigateRecents,
+                icon = { Icon(if (activeTab == "recents") Icons.Rounded.Schedule else Icons.Outlined.Schedule, contentDescription = "Recents") },
+                label = { Text("Recents", fontWeight = if (activeTab == "recents") FontWeight.Bold else FontWeight.Medium) }
+            )
+            NavigationBarItem(
+                selected = activeTab == "tools",
+                onClick = onNavigateTools,
+                icon = { Icon(if (activeTab == "tools") Icons.Rounded.GridView else Icons.Outlined.GridView, contentDescription = "Tools") },
+                label = { Text("Tools", fontWeight = if (activeTab == "tools") FontWeight.Bold else FontWeight.Medium) }
+            )
+        }
+    }
+}
 
 @Composable
 fun AppNavHost(
     navController: NavHostController,
     startDestination: Any = HomeRoute
 ) {
+    val context = LocalContext.current
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -107,7 +175,7 @@ fun AppNavHost(
                     navController.navigate(PrivateStorageRoute)
                 },
                 onNavigateToRecentFiles = {
-                    navController.navigate(RecentFilesRoute)
+                    navController.navigate(RecentFilesRoute) { launchSingleTop = true }
                 },
                 onNavigateToTrash = {
                     navController.navigate(TrashRoute)
@@ -128,7 +196,7 @@ fun AppNavHost(
                     navController.navigate(ImageEditorRoute(filePath = filePath))
                 },
                 onNavigateToAllTools = {
-                    navController.navigate(AllToolsRoute)
+                    navController.navigate(AllToolsRoute) { launchSingleTop = true }
                 },
                 onNavigateToPdfMerge = {
                     navController.navigate(PdfMergeRoute)
@@ -149,7 +217,7 @@ fun AppNavHost(
                     navController.navigate(DocumentViewerRoute(filePath = filePath))
                 },
                 onNavigateToApkInstaller = { filePath ->
-                    navController.navigate(AppDownloaderRoute(localApkPath = filePath))
+                    FileUtils.installApk(context, File(filePath))
                 },
                 onNavigateToDocToPdf = { mode ->
                     navController.navigate(DocToPdfRoute(mode = mode))
@@ -157,14 +225,19 @@ fun AppNavHost(
                 onNavigateToUtilityTool = { toolId ->
                     navController.navigate(UtilityToolRoute(toolId = toolId))
                 },
-                onNavigateToAppDownloader = {
-                    navController.navigate(AppDownloaderRoute())
-                },
                 onNavigateToPremium = {
                     navController.navigate(PremiumRoute)
                 },
                 onNavigateToThemes = {
                     navController.navigate(ThemesRoute)
+                },
+                bottomBar = {
+                    AppBottomNavigationBar(
+                        activeTab = "home",
+                        onNavigateHome = {},
+                        onNavigateRecents = { navController.navigate(RecentFilesRoute) { launchSingleTop = true } },
+                        onNavigateTools = { navController.navigate(AllToolsRoute) { launchSingleTop = true } }
+                    )
                 }
             )
         }
@@ -195,7 +268,7 @@ fun AppNavHost(
                     navController.navigate(DocumentViewerRoute(filePath = filePath))
                 },
                 onNavigateToApkInstaller = { filePath ->
-                    navController.navigate(AppDownloaderRoute(localApkPath = filePath))
+                    FileUtils.installApk(context, File(filePath))
                 },
                 onNavigateToSearch = {
                     navController.navigate(SearchRoute)
@@ -269,6 +342,14 @@ fun AppNavHost(
                             navController.popBackStack()
                         }
                     }
+                },
+                bottomBar = {
+                    AppBottomNavigationBar(
+                        activeTab = "tools",
+                        onNavigateHome = { navController.navigate(HomeRoute) { popUpTo(HomeRoute) { inclusive = true } } },
+                        onNavigateRecents = { navController.navigate(RecentFilesRoute) { launchSingleTop = true } },
+                        onNavigateTools = {}
+                    )
                 }
             )
         }
@@ -289,10 +370,7 @@ fun AppNavHost(
                     navController.popBackStack()
                     navController.navigate(LocalTransferRoute(receiveUrl = url))
                 },
-                onOpenDownloader = { url ->
-                    navController.popBackStack()
-                    navController.navigate(AppDownloaderRoute(initialUrl = url))
-                }
+                onOpenDownloader = {}
             )
         }
 
@@ -301,16 +379,6 @@ fun AppNavHost(
             UniversalDocumentViewerScreen(
                 filePath = route.filePath,
                 onNavigateBack = { navController.popBackStack() }
-            )
-        }
-
-        composable<AppDownloaderRoute> { backStackEntry ->
-            val route = backStackEntry.toRoute<AppDownloaderRoute>()
-            AppDownloaderScreen(
-                initialUrl = route.initialUrl,
-                localApkPath = route.localApkPath,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenScanner = { navController.navigate(BarcodeScannerRoute) }
             )
         }
 
@@ -449,25 +517,25 @@ fun AppNavHost(
                     navController.navigate(BrowserRoute(path = path))
                 },
                 onFileSelected = { selectedPath ->
-                    val file = java.io.File(selectedPath)
+                    val file = File(selectedPath)
                     when {
                         file.isDirectory -> navController.navigate(BrowserRoute(path = file.absolutePath))
-                        com.chiezy.filemanager.util.FileUtils.isImage(file) -> {
+                        FileUtils.isImage(file) -> {
                             navController.navigate(ImageViewerRoute(folderPath = file.absolutePath, startIndex = 0))
                         }
-                        com.chiezy.filemanager.util.FileUtils.isVideo(file) -> {
+                        FileUtils.isVideo(file) -> {
                             navController.navigate(VideoPlayerRoute(filePath = file.absolutePath))
                         }
-                        com.chiezy.filemanager.util.FileUtils.isAudio(file) -> {
+                        FileUtils.isAudio(file) -> {
                             navController.navigate(AudioPlayerRoute(folderPath = file.parent ?: "", startIndex = 0))
                         }
-                        com.chiezy.filemanager.util.FileUtils.isPdf(file) -> {
+                        FileUtils.isPdf(file) -> {
                             navController.navigate(PdfViewerRoute(filePath = file.absolutePath))
                         }
-                        com.chiezy.filemanager.util.FileUtils.isApk(file) -> {
-                            navController.navigate(AppDownloaderRoute(localApkPath = file.absolutePath))
+                        FileUtils.isApk(file) -> {
+                            FileUtils.installApk(context, file)
                         }
-                        com.chiezy.filemanager.util.FileUtils.isInAppDocument(file) -> {
+                        FileUtils.isInAppDocument(file) -> {
                             navController.navigate(DocumentViewerRoute(filePath = file.absolutePath))
                         }
                         else -> {
@@ -547,6 +615,14 @@ fun AppNavHost(
                 },
                 onNavigateToBrowser = { rootPath ->
                     navController.navigate(BrowserRoute(path = rootPath))
+                },
+                bottomBar = {
+                    AppBottomNavigationBar(
+                        activeTab = "recents",
+                        onNavigateHome = { navController.navigate(HomeRoute) { popUpTo(HomeRoute) { inclusive = true } } },
+                        onNavigateRecents = {},
+                        onNavigateTools = { navController.navigate(AllToolsRoute) { launchSingleTop = true } }
+                    )
                 }
             )
         }

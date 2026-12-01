@@ -82,6 +82,7 @@ fun RecentFilesScreen(
     onNavigateToVideoPlayer: (String) -> Unit,
     onNavigateToAudioPlayer: (String, Int) -> Unit,
     onNavigateToBrowser: (String) -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
     viewModel: RecentFilesViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -196,6 +197,8 @@ fun RecentFilesScreen(
                     onPin = { viewModel.togglePinSelected() },
                     isPinned = uiState.selectedPaths.isNotEmpty() && uiState.selectedPaths.all { ThemePreferences.isPathPinned(it, uiState.pinnedPaths) }
                 )
+            } else {
+                bottomBar()
             }
         }
     ) { padding ->

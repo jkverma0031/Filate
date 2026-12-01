@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,16 +19,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
@@ -56,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chiezy.filemanager.data.billing.BillingManager
 import com.chiezy.filemanager.data.datastore.ThemePreferences
@@ -65,14 +72,14 @@ import com.chiezy.filemanager.tools.model.ToolCategory
 import com.chiezy.filemanager.tools.model.ToolRegistry
 import com.chiezy.filemanager.ui.components.ToolUnlockSheet
 import com.chiezy.filemanager.ui.theme.LocalThemeStyle
-import com.chiezy.filemanager.ui.theme.shortListStretch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AllToolsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToPremium: () -> Unit,
-    onLaunchTool: (AppTool) -> Unit
+    onLaunchTool: (AppTool) -> Unit,
+    bottomBar: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
     val prefs = remember { ThemePreferences.getInstance(context) }
@@ -81,6 +88,7 @@ fun AllToolsScreen(
 
     var selectedCategory by remember { mutableStateOf<ToolCategory?>(null) }
     var lockedToolForSheet by remember { mutableStateOf<AppTool?>(null) }
+    var isGridView by remember { mutableStateOf(true) } // DEFAULT: Grid View
 
     val activeTools = remember { ToolRegistry.allTools }
     val activeCategories = remember { ToolCategory.entries }
@@ -89,6 +97,7 @@ fun AllToolsScreen(
         if (selectedCategory != null) listOf(selectedCategory!!) else activeCategories
     }
 
+    val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
 
     Scaffold(
@@ -97,12 +106,12 @@ fun AllToolsScreen(
                 title = {
                     Column {
                         Text(
-                            text = "All Tools",
+                            text = "Tools Studio",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${activeTools.size} essential tools · ₹99 each or Pro",
+                            text = "${activeTools.size} offline tools · Instant processing",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -113,18 +122,27 @@ fun AllToolsScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
+                actions = {
+                    IconButton(onClick = { isGridView = !isGridView }) {
+                        Icon(
+                            imageVector = if (isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                            contentDescription = if (isGridView) "List View" else "Grid View"
+                        )
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
             )
-        }
+        },
+        bottomBar = bottomBar
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Category filter chips
+            // Category Filter Chips
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -133,7 +151,7 @@ fun AllToolsScreen(
                     FilterChip(
                         selected = selectedCategory == null,
                         onClick = { selectedCategory = null },
-                        label = { Text("All (${activeTools.size})") }
+                        label = { Text("All (${activeTools.size})", fontWeight = FontWeight.Bold) }
                     )
                 }
                 items(activeCategories) { cat ->
@@ -146,64 +164,127 @@ fun AllToolsScreen(
                 }
             }
 
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .shortListStretch { listState.canScrollForward || listState.canScrollBackward },
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                categoriesToShow.forEach { category ->
-                    val tools = activeTools.filter { it.category == category }
-                    item(key = "header_${category.name}") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = categoryIcon(category),
-                                contentDescription = null,
-                                tint = categoryColor(category),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = category.displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+            if (isGridView) {
+                // ── DEFAULT: 2-Column Grid Layout ──
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    categoriesToShow.forEach { category ->
+                        val tools = activeTools.filter { it.category == category }
+
+                        item(span = { GridItemSpan(2) }, key = "grid_header_${category.name}") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = categoryIcon(category),
+                                    contentDescription = null,
+                                    tint = categoryColor(category),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = category.displayName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+
+                        items(tools, key = { it.id }) { tool ->
+                            val isUnlocked = subscriptionState.isToolUnlocked(tool)
+                            val isOwned = subscriptionState.isToolOwnedPermanently(tool)
+                            val priceText = toolProducts[tool]?.oneTimePurchaseOfferDetails?.formattedPrice
+                                ?: "₹${tool.priceInr}"
+
+                            ToolGridCard(
+                                tool = tool,
+                                accent = categoryColor(category),
+                                icon = categoryIcon(category),
+                                isUnlocked = isUnlocked,
+                                isOwnedPermanently = isOwned,
+                                isProActive = subscriptionState.isProActive,
+                                priceText = priceText,
+                                onClick = {
+                                    if (isUnlocked) {
+                                        onLaunchTool(tool)
+                                    } else {
+                                        lockedToolForSheet = tool
+                                    }
+                                }
                             )
                         }
                     }
-
-                    items(tools, key = { it.id }) { tool ->
-                        val isUnlocked = subscriptionState.isToolUnlocked(tool)
-                        val isOwned = subscriptionState.isToolOwnedPermanently(tool)
-                        val priceText = toolProducts[tool]?.oneTimePurchaseOfferDetails?.formattedPrice
-                            ?: "₹${tool.priceInr}"
-
-                        ToolDirectoryCard(
-                            tool = tool,
-                            accent = categoryColor(category),
-                            icon = categoryIcon(category),
-                            isUnlocked = isUnlocked,
-                            isOwnedPermanently = isOwned,
-                            isProActive = subscriptionState.isProActive,
-                            priceText = priceText,
-                            onClick = {
-                                if (isUnlocked) {
-                                    onLaunchTool(tool)
-                                } else {
-                                    lockedToolForSheet = tool
-                                }
-                            }
-                        )
-                    }
+                    item(span = { GridItemSpan(2) }) { Spacer(modifier = Modifier.height(20.dp)) }
                 }
-                item { Spacer(modifier = Modifier.height(16.dp)) }
+            } else {
+                // ── Alternative List Layout ──
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    categoriesToShow.forEach { category ->
+                        val tools = activeTools.filter { it.category == category }
+                        item(key = "list_header_${category.name}") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = categoryIcon(category),
+                                    contentDescription = null,
+                                    tint = categoryColor(category),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = category.displayName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+
+                        items(tools, key = { it.id }) { tool ->
+                            val isUnlocked = subscriptionState.isToolUnlocked(tool)
+                            val isOwned = subscriptionState.isToolOwnedPermanently(tool)
+                            val priceText = toolProducts[tool]?.oneTimePurchaseOfferDetails?.formattedPrice
+                                ?: "₹${tool.priceInr}"
+
+                            ToolDirectoryCard(
+                                tool = tool,
+                                accent = categoryColor(category),
+                                icon = categoryIcon(category),
+                                isUnlocked = isUnlocked,
+                                isOwnedPermanently = isOwned,
+                                isProActive = subscriptionState.isProActive,
+                                priceText = priceText,
+                                onClick = {
+                                    if (isUnlocked) {
+                                        onLaunchTool(tool)
+                                    } else {
+                                        lockedToolForSheet = tool
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    item { Spacer(modifier = Modifier.height(20.dp)) }
+                }
             }
         }
     }
@@ -228,6 +309,95 @@ fun AllToolsScreen(
             },
             onDismiss = { lockedToolForSheet = null }
         )
+    }
+}
+
+@Composable
+private fun ToolGridCard(
+    tool: AppTool,
+    accent: Color,
+    icon: ImageVector,
+    isUnlocked: Boolean,
+    isOwnedPermanently: Boolean,
+    isProActive: Boolean,
+    priceText: String,
+    onClick: () -> Unit
+) {
+    val themeStyle = LocalThemeStyle.current
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(themeStyle.cardBorderWidth, themeStyle.cardBorderColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(138.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                }
+
+                when {
+                    tool.isFreeByDefault -> {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) {
+                            Text("FREE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp), fontSize = 10.sp)
+                        }
+                    }
+                    isOwnedPermanently -> {
+                        Surface(shape = CircleShape, color = Color(0xFF10B981).copy(alpha = 0.16f)) {
+                            Text("Owned", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF10B981), modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp), fontSize = 10.sp)
+                        }
+                    }
+                    isProActive -> {
+                        Surface(shape = CircleShape, color = Color(0xFFD4AF37)) {
+                            Text("PRO", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color.Black, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp), fontSize = 10.sp)
+                        }
+                    }
+                    else -> {
+                        Surface(shape = CircleShape, color = Color(0xFFD4AF37).copy(alpha = 0.2f), border = BorderStroke(1.dp, Color(0xFFD4AF37).copy(alpha = 0.7f))) {
+                            Text(priceText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37), modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp), fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = tool.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = tool.shortDescription,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 13.sp
+                )
+            }
+        }
     }
 }
 
@@ -264,12 +434,7 @@ private fun ToolDirectoryCard(
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(22.dp)
-                )
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
             }
 
             Spacer(modifier = Modifier.width(12.dp))
