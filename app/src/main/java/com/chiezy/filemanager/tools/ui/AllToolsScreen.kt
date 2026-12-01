@@ -106,7 +106,7 @@ fun AllToolsScreen(
                 title = {
                     Column {
                         Text(
-                            text = "Tools Studio",
+                            text = "Tools Suite",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )

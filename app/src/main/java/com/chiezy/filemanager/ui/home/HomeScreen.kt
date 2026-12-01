@@ -599,7 +599,7 @@ fun HomeScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     CategoriesGrid(
                         categoryCounts = uiState.categoryCounts,
                         onCategoryClick = { category ->
@@ -640,7 +640,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     PdfToolsSection(
                         subscriptionState = subscriptionState,
                         onImageEditorClick = { showEditorStartDialog = true },
@@ -682,7 +682,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     StorageSection(
                         storageInfo = uiState.storageInfo,
                         devices = uiState.devices,
@@ -701,7 +701,7 @@ fun HomeScreen(
                 }
 
                 // ── Section 4: Quick Access ──
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val themeStyle = LocalThemeStyle.current
                     val recentTint = resolveTileColor(themeStyle, 0, MaterialTheme.colorScheme.primary)
                     val trashTint = resolveTileColor(themeStyle, 1, MaterialTheme.colorScheme.error)
@@ -1361,26 +1361,26 @@ private fun CategoryCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 ThemedIconBadgeFrame(
                     theme = themeStyle.designerTheme,
                     accentColor = accentColor,
-                    modifier = Modifier.size(46.dp)
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         imageVector = item.icon,
                         contentDescription = item.title,
                         tint = accentColor,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = item.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

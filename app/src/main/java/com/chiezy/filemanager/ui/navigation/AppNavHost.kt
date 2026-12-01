@@ -18,8 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
@@ -73,6 +75,7 @@ private val SmoothEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 fun AppBottomNavigationBar(
     activeTab: String,
     onNavigateRecents: () -> Unit,
+    onNavigateShare: () -> Unit,
     onNavigateTools: () -> Unit
 ) {
     Surface(
@@ -86,7 +89,7 @@ fun AppBottomNavigationBar(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .height(50.dp)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -95,6 +98,12 @@ fun AppBottomNavigationBar(
                 onClick = onNavigateRecents,
                 icon = { Icon(if (activeTab == "recents") Icons.Rounded.Schedule else Icons.Outlined.Schedule, contentDescription = "Recents", modifier = Modifier.size(19.dp)) },
                 label = { Text("Recents", fontSize = 11.sp, fontWeight = if (activeTab == "recents") FontWeight.Bold else FontWeight.Medium) }
+            )
+            NavigationBarItem(
+                selected = activeTab == "share",
+                onClick = onNavigateShare,
+                icon = { Icon(if (activeTab == "share") Icons.Rounded.SwapHoriz else Icons.Outlined.SwapHoriz, contentDescription = "Share", modifier = Modifier.size(19.dp)) },
+                label = { Text("Share", fontSize = 11.sp, fontWeight = if (activeTab == "share") FontWeight.Bold else FontWeight.Medium) }
             )
             NavigationBarItem(
                 selected = activeTab == "tools",
@@ -233,6 +242,7 @@ fun AppNavHost(
                     AppBottomNavigationBar(
                         activeTab = "home",
                         onNavigateRecents = { navController.navigate(RecentFilesRoute) { launchSingleTop = true } },
+                        onNavigateShare = { navController.navigate(LocalTransferRoute()) { launchSingleTop = true } },
                         onNavigateTools = { navController.navigate(AllToolsRoute) { launchSingleTop = true } }
                     )
                 }
@@ -333,6 +343,7 @@ fun AppNavHost(
                         AppTool.VIDEO_TO_MP3,
                         AppTool.BATCH_RENAMER,
                         AppTool.SECURE_SHREDDER -> navController.navigate(UtilityToolRoute(toolId = tool.id))
+                        AppTool.QR_SCANNER -> navController.navigate(BarcodeScannerRoute)
                         else -> {
                             navController.previousBackStackEntry
                                 ?.savedStateHandle
@@ -345,6 +356,7 @@ fun AppNavHost(
                     AppBottomNavigationBar(
                         activeTab = "tools",
                         onNavigateRecents = { navController.navigate(RecentFilesRoute) { launchSingleTop = true } },
+                        onNavigateShare = { navController.navigate(LocalTransferRoute()) { launchSingleTop = true } },
                         onNavigateTools = {}
                     )
                 }
@@ -617,6 +629,7 @@ fun AppNavHost(
                     AppBottomNavigationBar(
                         activeTab = "recents",
                         onNavigateRecents = {},
+                        onNavigateShare = { navController.navigate(LocalTransferRoute()) { launchSingleTop = true } },
                         onNavigateTools = { navController.navigate(AllToolsRoute) { launchSingleTop = true } }
                     )
                 }

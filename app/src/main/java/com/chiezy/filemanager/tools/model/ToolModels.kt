@@ -192,5 +192,16 @@ enum class AppTool(
         playProductId = null,
         supportedExtensions = setOf("*"),
         supportsMultiInput = true
+    ),
+    QR_SCANNER(
+        id = "qr_scanner",
+        displayName = "QR & Barcode Scanner",
+        shortDescription = "Scan barcodes and QR codes to open URLs, Wi-Fi networks, or product info",
+        category = ToolCategory.FILE_UTILITIES,
+        isFreeByDefault = true,
+        priceInr = 0,
+        playProductId = null,
+        supportedExtensions = setOf("*"),
+        supportsMultiInput = false
     )
 }
