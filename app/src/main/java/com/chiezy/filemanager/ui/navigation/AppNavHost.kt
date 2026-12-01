@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,33 +85,38 @@ fun AppBottomNavigationBar(
         shadowElevation = 6.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .height(50.dp)
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            NavigationBarItem(
-                selected = activeTab == "recents",
-                onClick = onNavigateRecents,
-                icon = { Icon(if (activeTab == "recents") Icons.Rounded.Schedule else Icons.Outlined.Schedule, contentDescription = "Recents", modifier = Modifier.size(19.dp)) },
-                label = { Text("Recents", fontSize = 11.sp, fontWeight = if (activeTab == "recents") FontWeight.Bold else FontWeight.Medium) }
-            )
-            NavigationBarItem(
-                selected = activeTab == "tools",
-                onClick = onNavigateTools,
-                icon = { Icon(if (activeTab == "tools") Icons.Rounded.GridView else Icons.Outlined.GridView, contentDescription = "Tools", modifier = Modifier.size(19.dp)) },
-                label = { Text("Tools", fontSize = 11.sp, fontWeight = if (activeTab == "tools") FontWeight.Bold else FontWeight.Medium) }
-            )
-            NavigationBarItem(
-                selected = activeTab == "share",
-                onClick = onNavigateShare,
-                icon = { Icon(if (activeTab == "share") Icons.Rounded.SwapHoriz else Icons.Outlined.SwapHoriz, contentDescription = "Share", modifier = Modifier.size(19.dp)) },
-                label = { Text("Share", fontSize = 11.sp, fontWeight = if (activeTab == "share") FontWeight.Bold else FontWeight.Medium) }
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(62.dp)
+                    .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NavigationBarItem(
+                    selected = activeTab == "recents",
+                    onClick = onNavigateRecents,
+                    icon = { Icon(if (activeTab == "recents") Icons.Rounded.Schedule else Icons.Outlined.Schedule, contentDescription = "Recents", modifier = Modifier.size(20.dp)) },
+                    label = { Text("Recents", fontSize = 11.sp, fontWeight = if (activeTab == "recents") FontWeight.Bold else FontWeight.Medium) }
+                )
+                NavigationBarItem(
+                    selected = activeTab == "tools",
+                    onClick = onNavigateTools,
+                    icon = { Icon(if (activeTab == "tools") Icons.Rounded.GridView else Icons.Outlined.GridView, contentDescription = "Tools", modifier = Modifier.size(20.dp)) },
+                    label = { Text("Tools", fontSize = 11.sp, fontWeight = if (activeTab == "tools") FontWeight.Bold else FontWeight.Medium) }
+                )
+                NavigationBarItem(
+                    selected = activeTab == "share",
+                    onClick = onNavigateShare,
+                    icon = { Icon(if (activeTab == "share") Icons.Rounded.SwapHoriz else Icons.Outlined.SwapHoriz, contentDescription = "Share", modifier = Modifier.size(20.dp)) },
+                    label = { Text("Share", fontSize = 11.sp, fontWeight = if (activeTab == "share") FontWeight.Bold else FontWeight.Medium) }
+                )
+            }
         }
     }
 }

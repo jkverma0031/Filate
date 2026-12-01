@@ -91,6 +91,9 @@ fun PremiumScreen(
                     TextButton(onClick = { BillingManager.restorePurchases(context) }) {
                         Text("Restore", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurface)
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = solidSurface)
             )
@@ -374,6 +377,17 @@ fun PremiumScreen(
                         textAlign = TextAlign.Center,
                         fontSize = 11.sp
                     )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    TextButton(onClick = onNavigateBack) {
+                        Text(
+                            text = "Continue with Free",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

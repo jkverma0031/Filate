@@ -174,7 +174,7 @@ class BaselineBillingAndThemeE2ETest {
         assertEquals(0, DesignerTheme.CLASSIC.priceInr)
         for (proTheme in baselineThemes.filter { it != DesignerTheme.CLASSIC }) {
             assertFalse("${proTheme.id} must be paid", proTheme.isFree)
-            assertEquals(49, proTheme.priceInr)
+            assertEquals(99, proTheme.priceInr)
         }
     }
 

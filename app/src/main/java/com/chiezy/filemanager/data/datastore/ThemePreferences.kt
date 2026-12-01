@@ -28,6 +28,7 @@ class ThemePreferences private constructor(private val context: Context) {
         private const val KEY_CACHED_THEME_MODE = "cached_theme_mode"
         private const val KEY_CACHED_ACCENT_COLOR = "cached_accent_color"
         private const val KEY_CACHED_DESIGNER_THEME = "cached_designer_theme"
+        private const val KEY_APP_OPEN_COUNT = "app_open_count"
 
         private val THEME_MODE = intPreferencesKey("theme_mode")
         private val ACCENT_COLOR = intPreferencesKey("accent_color")
@@ -232,6 +233,16 @@ class ThemePreferences private constructor(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[KEY_DESIGNER_THEME] = theme.id
         }
+    }
+
+    /**
+     * Records an app launch and returns true if this is every 3rd launch.
+     */
+    fun recordAppOpenAndCheckIfShowSubscription(): Boolean {
+        val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val currentCount = sp.getInt(KEY_APP_OPEN_COUNT, 0) + 1
+        sp.edit().putInt(KEY_APP_OPEN_COUNT, currentCount).apply()
+        return currentCount % 3 == 0
     }
 
     /** Local/debug subscription activation with explicit duration (+ optional 3-day trial). */
