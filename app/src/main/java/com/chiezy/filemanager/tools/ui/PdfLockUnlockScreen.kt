@@ -5,7 +5,6 @@ import android.graphics.pdf.PdfRenderer
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Environment
-import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -85,6 +84,7 @@ fun PdfLockUnlockScreen(
     var pdfSizeBytes by remember { mutableStateOf(0L) }
 
     var passwordText by remember { mutableStateOf("") }
+    var confirmPasswordText by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
     var customName by remember { mutableStateOf("") }
 
@@ -112,19 +112,38 @@ fun PdfLockUnlockScreen(
                 Toast.makeText(context, "Only .pdf files can be selected", Toast.LENGTH_SHORT).show()
                 return@rememberLauncherForActivityResult
             }
+
+            var isEncrypted = false
+            var totalPgs = 0
+            val parseSuccess = runCatching {
+                context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                    PdfRenderer(pfd).use { renderer ->
+                        totalPgs = renderer.pageCount
+                    }
+                }
+                true
+            }.getOrElse { err ->
+                if (err is SecurityException || err.message?.contains("encrypted", ignoreCase = true) == true) {
+                    isEncrypted = true
+                }
+                false
+            }
+
+            // In Unlock Mode, if PDF is NOT encrypted/password protected, reject and warn user!
+            if (!isLockMode && !isEncrypted && parseSuccess) {
+                Toast.makeText(context, "This PDF is not password protected.", Toast.LENGTH_LONG).show()
+                selectedPdfUri = null
+                pdfFileName = ""
+                pdfTotalPages = 0
+                return@rememberLauncherForActivityResult
+            }
+
             selectedPdfUri = uri
             pdfFileName = name
+            pdfTotalPages = totalPgs
             pdfSizeBytes = queryUriSize(context, uri)
             customName = if (isLockMode) "${name.substringBeforeLast(".")}_protected" else "${name.substringBeforeLast(".")}_unlocked"
             resultOutputs.clear()
-
-            runCatching {
-                context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        pdfTotalPages = renderer.pageCount
-                    }
-                }
-            }
         }
     }
 
@@ -134,6 +153,11 @@ fun PdfLockUnlockScreen(
             Toast.makeText(context, "Please enter password", Toast.LENGTH_SHORT).show()
             return
         }
+        if (isLockMode && passwordText != confirmPasswordText) {
+            Toast.makeText(context, "Passwords do not match.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         val outFolder = destDir.apply { if (!exists()) mkdirs() }
         val base = if (customName.isNotBlank()) customName.trim() else pdfFileName.substringBeforeLast(".")
         val outFile = FileUtils.getNonConflictingFile(outFolder, "${base.removeSuffix(".pdf")}.pdf")
@@ -176,6 +200,8 @@ fun PdfLockUnlockScreen(
                     selectedPdfUri = null
                     pdfFileName = ""
                     pdfTotalPages = 0
+                    passwordText = ""
+                    confirmPasswordText = ""
                     MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
                     Toast.makeText(context, if (isLockMode) "Saved password protected PDF" else "Saved unlocked PDF", Toast.LENGTH_LONG).show()
                 } else {
@@ -191,6 +217,11 @@ fun PdfLockUnlockScreen(
             Toast.makeText(context, "Please enter a password", Toast.LENGTH_SHORT).show()
             return
         }
+        if (isLockMode && passwordText != confirmPasswordText) {
+            Toast.makeText(context, "Passwords do not match.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         val isUnlocked = subscriptionState.isToolUnlocked(currentTool) || isTaskUnlockedByAd
         if (!isUnlocked) {
             showExecutionOptionsSheet = true
@@ -218,7 +249,7 @@ fun PdfLockUnlockScreen(
         dockedActionContent = {
             Button(
                 onClick = { startAction() },
-                enabled = selectedPdfUri != null && passwordText.isNotBlank() && !isProcessing,
+                enabled = selectedPdfUri != null && passwordText.isNotBlank() && (!isLockMode || confirmPasswordText.isNotBlank()) && !isProcessing,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                 modifier = Modifier
@@ -272,6 +303,18 @@ fun PdfLockUnlockScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (isLockMode) {
+                    OutlinedTextField(
+                        value = confirmPasswordText,
+                        onValueChange = { confirmPasswordText = it },
+                        label = { Text("Confirm New Password") },
+                        singleLine = true,
+                        enabled = !isProcessing,
+                        visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 OutlinedTextField(
                     value = customName,
