@@ -44,17 +44,6 @@ enum class AppTool(
         supportedExtensions = IMAGE_RASTER_EXTENSIONS,
         supportsMultiInput = true
     ),
-    IMAGE_WATERMARK(
-        id = "image_watermark",
-        displayName = "Image Watermark",
-        shortDescription = "Stamp customizable text watermarks onto photos offline",
-        category = ToolCategory.IMAGE,
-        isFreeByDefault = false,
-        priceInr = 99,
-        playProductId = "tool_image_watermark",
-        supportedExtensions = IMAGE_RASTER_EXTENSIONS,
-        supportsMultiInput = true
-    ),
 
     // ── PDF & Document Tools ──
     WORD_TO_PDF(
@@ -131,17 +120,6 @@ enum class AppTool(
         isFreeByDefault = false,
         priceInr = 99,
         playProductId = "tool_pdf_to_images",
-        supportedExtensions = setOf("pdf"),
-        supportsMultiInput = false
-    ),
-    PDF_WATERMARK(
-        id = "pdf_watermark",
-        displayName = "PDF Watermark",
-        shortDescription = "Overlay diagonal text watermarks across PDF pages",
-        category = ToolCategory.PDF_DOCS,
-        isFreeByDefault = false,
-        priceInr = 99,
-        playProductId = "tool_pdf_watermark",
         supportedExtensions = setOf("pdf"),
         supportsMultiInput = false
     ),

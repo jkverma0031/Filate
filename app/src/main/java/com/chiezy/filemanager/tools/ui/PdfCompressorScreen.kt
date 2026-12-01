@@ -32,7 +32,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,10 +39,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -64,7 +62,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chiezy.filemanager.data.datastore.ThemePreferences
 import com.chiezy.filemanager.data.model.SubscriptionState
 import com.chiezy.filemanager.tools.model.AppTool
-import com.chiezy.filemanager.ui.components.ModernSleekSlider
 import com.chiezy.filemanager.ui.components.StorageFolderPickerDialog
 import com.chiezy.filemanager.ui.components.TallFilePickerCard
 import com.chiezy.filemanager.ui.components.ToolExecutionOptionsDialog
@@ -98,10 +95,9 @@ fun PdfCompressorScreen(
     val scope = rememberCoroutineScope()
 
     val selectedPdfs = remember { mutableStateListOf<CompressorPdfItem>() }
-    var preset by remember { mutableStateOf("Balanced") } // WhatsApp/Email, Balanced, Print HD, Custom
-    var renderScale by remember { mutableFloatStateOf(1.15f) }
-    var jpegQuality by remember { mutableFloatStateOf(66f) }
-    var grayscaleMode by remember { mutableStateOf(false) }
+    var selectedMode by remember { mutableStateOf("Balanced") } // Low Compression, Balanced, High Compression, Extreme Compression
+    var customPrefix by remember { mutableStateOf("") }
+
     var outputDir by remember {
         mutableStateOf(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS))
     }
@@ -118,26 +114,18 @@ fun PdfCompressorScreen(
     var isTaskUnlockedByAd by remember { mutableStateOf(false) }
     var showExecutionOptionsSheet by remember { mutableStateOf(false) }
 
-    fun applyPreset(p: String) {
-        preset = p
-        when (p) {
-            "WhatsApp / Email" -> { renderScale = 0.85f; jpegQuality = 44f }
-            "Balanced" -> { renderScale = 1.15f; jpegQuality = 66f }
-            "Print HD" -> { renderScale = 1.50f; jpegQuality = 84f }
-        }
-    }
-
-    fun resetDefaults() {
-        applyPreset("Balanced")
-        grayscaleMode = false
+    val (renderScale, jpegQuality) = when (selectedMode) {
+        "Low Compression" -> 1.50f to 84f
+        "High Compression" -> 0.95f to 50f
+        "Extreme Compression" -> 0.80f to 38f
+        else -> 1.15f to 66f // Balanced
     }
 
     val totalCurrentBytes = remember(selectedPdfs.size) { selectedPdfs.sumOf { it.sizeBytes } }
-    val estimatedRatio = remember(renderScale, jpegQuality, grayscaleMode) {
+    val estimatedRatio = remember(selectedMode, totalCurrentBytes) {
         val qFactor = (jpegQuality / 100f) * 0.62f + 0.14f
         val dpiFactor = (renderScale / 1.5f).coerceIn(0.45f, 1.0f)
-        val grayFactor = if (grayscaleMode) 0.72f else 1.0f
-        (qFactor * dpiFactor * grayFactor).coerceIn(0.15f, 0.92f)
+        (qFactor * dpiFactor).coerceIn(0.15f, 0.92f)
     }
     val estimatedOutBytes = remember(totalCurrentBytes, estimatedRatio) {
         (totalCurrentBytes * estimatedRatio).toLong()
@@ -175,15 +163,9 @@ fun PdfCompressorScreen(
         activeJob = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val grayPaint = if (grayscaleMode) {
-                        Paint().apply {
-                            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-                        }
-                    } else null
-
                     snapshot.forEachIndexed { fileIdx, item ->
                         if (cancelFlag.get()) throw CancellationException()
-                        val base = item.name.substringBeforeLast(".")
+                        val base = if (customPrefix.isNotBlank()) customPrefix.trim() else item.name.substringBeforeLast(".")
                         val outFile = FileUtils.getNonConflictingFile(dir, "${base}_compressed.pdf")
 
                         val pfd: ParcelFileDescriptor = context.contentResolver.openFileDescriptor(item.uri, "r")
@@ -200,15 +182,11 @@ fun PdfCompressorScreen(
                                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                                         bmp.eraseColor(android.graphics.Color.WHITE)
                                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                                        val targetBmp = if (grayPaint != null) {
-                                            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { gb ->
-                                                Canvas(gb).drawBitmap(bmp, 0f, 0f, grayPaint)
-                                                bmp.recycle()
-                                            }
-                                        } else bmp
+
                                         val baos = ByteArrayOutputStream()
-                                        targetBmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality.roundToInt(), baos)
-                                        targetBmp.recycle()
+                                        bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality.roundToInt(), baos)
+                                        bmp.recycle()
+
                                         val jpg = BitmapFactory.decodeByteArray(baos.toByteArray(), 0, baos.size())
                                         val pageInfo = PdfDocument.PageInfo.Builder(page.width, page.height, i + 1).create()
                                         val outPage = doc.startPage(pageInfo)
@@ -228,13 +206,15 @@ fun PdfCompressorScreen(
                     }
                 }
                 withContext(Dispatchers.Main) {
+                    isProcessing = false
                     isTaskUnlockedByAd = false
                     Toast.makeText(context, "Compressed ${savedPdfs.size} PDF(s)", Toast.LENGTH_LONG).show()
                 }
             } catch (_: CancellationException) {
-                withContext(Dispatchers.Main) { Toast.makeText(context, "Compression cancelled", Toast.LENGTH_SHORT).show() }
-            } finally {
-                withContext(Dispatchers.Main) { isProcessing = false }
+                withContext(Dispatchers.Main) {
+                    isProcessing = false
+                    Toast.makeText(context, "Compression cancelled", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -262,7 +242,7 @@ fun PdfCompressorScreen(
         title = "PDF Compressor",
         icon = Icons.Rounded.FolderZip,
         accentColor = Color(0xFF10B981),
-        shortDescription = "Shrink large PDF file sizes offline with custom DPI scaling, quality presets, and grayscale monochrome print mode.",
+        shortDescription = "Shrink large PDF file sizes offline using 4 discrete compression modes with immediate output size estimates.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
         dockedActionContent = {
@@ -278,14 +258,14 @@ fun PdfCompressorScreen(
                 Icon(Icons.Rounded.Compress, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isProcessing) "Compressing..." else if (selectedPdfs.isEmpty()) "Select PDFs to Compress" else "Compress ${selectedPdfs.size} PDF(s)",
+                    text = if (isProcessing) "Compressing..." else if (selectedPdfs.isEmpty()) "Select PDFs First" else "Compress ${selectedPdfs.size} PDF(s)",
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium
                 )
             }
         }
     ) {
-        // File Picker
+        // Section 1: File Picker Card
         TallFilePickerCard(
             title = if (selectedPdfs.isEmpty()) "Select PDFs to Compress" else "${selectedPdfs.size} PDF(s) Selected",
             subtitle = if (selectedPdfs.isEmpty()) "Tap to pick PDFs (single or batch)" else "Current total: ${FormatUtils.formatBytes(totalCurrentBytes)}",
@@ -295,7 +275,7 @@ fun PdfCompressorScreen(
             onClick = { multiPicker.launch(arrayOf("application/pdf")) }
         )
 
-        // Settings Card: Compression Controls
+        // Section 2: Output Settings Card (4 Discrete Modes + Estimated Size Banner)
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -306,69 +286,45 @@ fun PdfCompressorScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Compression Controls", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { resetDefaults() }, enabled = !isProcessing) {
-                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Reset", color = Color(0xFF10B981), fontWeight = FontWeight.Bold)
-                    }
-                }
+                Text("Compression Mode", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("WhatsApp / Email", "Balanced", "Print HD").forEach { p ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "Low Compression" to "Print HD quality · Mild size reduction (~85%)",
+                        "Balanced" to "Recommended · Optimal balance (~65%)",
+                        "High Compression" to "Email friendly · High size reduction (~45%)",
+                        "Extreme Compression" to "Max size reduction · Web & messaging (~30%)"
+                    ).forEach { (modeLabel, desc) ->
                         FilterChip(
-                            selected = preset == p,
-                            onClick = { applyPreset(p) },
+                            selected = selectedMode == modeLabel,
+                            onClick = { selectedMode = modeLabel },
                             enabled = !isProcessing,
-                            label = { Text(p, fontSize = 11.sp) }
+                            label = {
+                                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                    Text(modeLabel, fontWeight = FontWeight.Bold)
+                                    Text(desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Image Quality", style = MaterialTheme.typography.labelLarge)
-                        Text("${jpegQuality.roundToInt()}%", fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
-                    }
-                    ModernSleekSlider(
-                        value = jpegQuality,
-                        onValueChange = { jpegQuality = it; preset = "Custom" },
-                        valueRange = 30f..95f,
-                        activeColor = Color(0xFF10B981),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                OutlinedTextField(
+                    value = customPrefix,
+                    onValueChange = { customPrefix = it },
+                    label = { Text("Custom Output Name Prefix (Optional)") },
+                    singleLine = true,
+                    enabled = !isProcessing,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Render Resolution DPI", style = MaterialTheme.typography.labelLarge)
-                        Text("${(renderScale * 100).roundToInt()} DPI", fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
-                    }
-                    ModernSleekSlider(
-                        value = renderScale,
-                        onValueChange = { renderScale = it; preset = "Custom" },
-                        valueRange = 0.72f..2.0f,
-                        activeColor = Color(0xFF10B981),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Grayscale Monochrome Mode", fontWeight = FontWeight.SemiBold)
-                        Text("Convert color pages to compact black & white", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = grayscaleMode, onCheckedChange = { grayscaleMode = it }, enabled = !isProcessing)
-                }
+                ToolSaveLocationRow(
+                    dir = outputDir,
+                    accentColor = Color(0xFF10B981),
+                    enabled = !isProcessing,
+                    onChangeClick = { showFolderPicker = true }
+                )
             }
         }
 
@@ -399,21 +355,13 @@ fun PdfCompressorScreen(
             }
         }
 
-        // Save Location
-        ToolSaveLocationRow(
-            dir = outputDir,
-            accentColor = Color(0xFF10B981),
-            enabled = !isProcessing,
-            onChangeClick = { showFolderPicker = true }
-        )
-
         if (isProcessing) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             }
         }
 
-        // Completed Outputs List
+        // Section 3: Completed Outputs List
         CompletedOutputsSection(outputs = savedPdfs, accentColor = Color(0xFF10B981), onOpenPdf = onOpenPdf)
     }
 

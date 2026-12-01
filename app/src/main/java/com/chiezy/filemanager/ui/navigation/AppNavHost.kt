@@ -334,11 +334,9 @@ fun AppNavHost(
                         AppTool.DOCX_TO_PDF -> navController.navigate(DocToPdfRoute(mode = "docx"))
                         AppTool.LOCAL_TRANSFER -> navController.navigate(LocalTransferRoute())
                         AppTool.IMAGE_FORMAT_CONVERTER,
-                        AppTool.IMAGE_WATERMARK,
                         AppTool.PPT_TO_PDF,
                         AppTool.PDF_COMPRESSOR,
                         AppTool.PDF_TO_IMAGES,
-                        AppTool.PDF_WATERMARK,
                         AppTool.PDF_EDITOR,
                         AppTool.VIDEO_TO_MP3,
                         AppTool.BATCH_RENAMER,

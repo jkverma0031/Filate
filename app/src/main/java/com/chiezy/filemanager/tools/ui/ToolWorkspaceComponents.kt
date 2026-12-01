@@ -66,11 +66,11 @@ import com.chiezy.filemanager.util.FormatUtils
 import java.io.File
 
 /**
- * 100% Opaque Tool Workspace Theme Colors. Bypasses wallpaper bleed-through completely.
+ * Tool Workspace Theme Colors. Allows theme background ornaments to show through translucent canvas.
  */
 object ToolStudioColors {
     val canvasBg: Color
-        @Composable get() = if (isSystemInDarkTheme()) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+        @Composable get() = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
 
     val surfaceContainer: Color
         @Composable get() = MaterialTheme.colorScheme.surfaceContainer

@@ -1759,11 +1759,11 @@ private fun PdfToolsSection(
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.AutoMirrored.Rounded.BrandingWatermark,
-                            iconTint = resolveTileColor(themeStyle, 4, Color(0xFF8B5CF6)),
-                            title = "Watermark",
-                            isLocked = !subscriptionState.isToolUnlocked(AppTool.IMAGE_WATERMARK),
-                            onClick = { onNavigateToUtilityTool(AppTool.IMAGE_WATERMARK.id) },
+                            icon = Icons.Rounded.PhotoLibrary,
+                            iconTint = resolveTileColor(themeStyle, 4, Color(0xFF0EA5E9)),
+                            title = "PDF Images",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_TO_IMAGES),
+                            onClick = { onNavigateToUtilityTool(AppTool.PDF_TO_IMAGES.id) },
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(

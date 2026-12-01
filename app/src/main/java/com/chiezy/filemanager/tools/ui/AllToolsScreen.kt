@@ -363,7 +363,6 @@ fun AllToolsScreen(
 private fun toolIcon(tool: AppTool): ImageVector = when (tool) {
     AppTool.IMAGE_COMPRESS -> Icons.Rounded.PhotoSizeSelectLarge
     AppTool.IMAGE_FORMAT_CONVERTER -> Icons.Rounded.Transform
-    AppTool.IMAGE_WATERMARK -> Icons.AutoMirrored.Rounded.BrandingWatermark
     AppTool.WORD_TO_PDF -> Icons.Rounded.Article
     AppTool.DOCX_TO_PDF -> Icons.Rounded.Description
     AppTool.PPT_TO_PDF -> Icons.Rounded.Slideshow
@@ -371,7 +370,6 @@ private fun toolIcon(tool: AppTool): ImageVector = when (tool) {
     AppTool.PDF_COMPRESSOR -> Icons.Rounded.FolderZip
     AppTool.PDF_EDITOR -> Icons.Rounded.EditNote
     AppTool.PDF_TO_IMAGES -> Icons.Rounded.PhotoLibrary
-    AppTool.PDF_WATERMARK -> Icons.Rounded.Security
     AppTool.VIDEO_TO_MP3 -> Icons.Rounded.AudioFile
     AppTool.BATCH_RENAMER -> Icons.Rounded.DriveFileRenameOutline
     AppTool.SECURE_SHREDDER -> Icons.Rounded.DeleteForever

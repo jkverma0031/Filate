@@ -229,6 +229,37 @@ fun SecureShredderScreen(
             }
         }
     ) {
+        // Permanent Deletion Warning Banner
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.LocalFireDepartment,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text("UNRECOVERABLE DELETION WARNING", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Files permanently shredded by this tool are overwritten with multi-pass data blocks and CANNOT be recovered by any software or recovery system.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+
         // File Picker Card
         TallFilePickerCard(
             title = if (pickedFiles.isEmpty()) "Select Files to Shred" else "${pickedFiles.size} File(s) Selected",

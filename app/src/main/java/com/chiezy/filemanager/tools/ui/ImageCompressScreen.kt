@@ -25,14 +25,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,14 +42,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,7 +68,6 @@ import coil3.compose.AsyncImage
 import com.chiezy.filemanager.data.datastore.ThemePreferences
 import com.chiezy.filemanager.data.model.SubscriptionState
 import com.chiezy.filemanager.tools.model.AppTool
-import com.chiezy.filemanager.ui.components.ModernSleekSlider
 import com.chiezy.filemanager.ui.components.StorageFolderPickerDialog
 import com.chiezy.filemanager.ui.components.TallFilePickerCard
 import com.chiezy.filemanager.ui.components.ToolExecutionOptionsDialog
@@ -84,7 +79,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
@@ -108,12 +102,8 @@ fun ImageCompressScreen(
     val scope = rememberCoroutineScope()
 
     val selectedImages = remember { mutableStateListOf<BatchImageItem>() }
-    var compressMode by remember { mutableStateOf("Quality") } // "Quality" or "Target Size"
-    var quality by remember { mutableIntStateOf(70) }
-    var targetKbText by remember { mutableStateOf("200") }
-    var resolutionMax by remember { mutableStateOf("Original") } // Original, 4K, 1080p, 720p
-    var outputFormat by remember { mutableStateOf("JPG") } // JPG, WEBP, PNG
-    var stripExif by remember { mutableStateOf(true) }
+    var selectedMode by remember { mutableStateOf("Balanced") } // Low Compression, Balanced, High Compression, Extreme Compression
+    var customPrefix by remember { mutableStateOf("") }
 
     var destDir by remember {
         mutableStateOf(
@@ -165,20 +155,17 @@ fun ImageCompressScreen(
     }
 
     val totalOriginalBytes = remember(selectedImages.size) { selectedImages.sumOf { it.sizeBytes } }
-    val estimatedCompressedBytes = remember(selectedImages.size, quality, compressMode, targetKbText, outputFormat) {
+    val qualityValue = when (selectedMode) {
+        "Low Compression" -> 85
+        "High Compression" -> 45
+        "Extreme Compression" -> 25
+        else -> 70 // Balanced
+    }
+
+    val estimatedCompressedBytes = remember(selectedImages.size, selectedMode, totalOriginalBytes) {
         if (totalOriginalBytes <= 0L) 0L else {
-            if (compressMode == "Target Size") {
-                val targetKb = targetKbText.toLongOrNull() ?: 200L
-                (targetKb * 1024L * selectedImages.size).coerceAtMost(totalOriginalBytes)
-            } else {
-                val qRatio = (quality / 100f).coerceIn(0.12f, 0.98f)
-                val fmtRatio = when (outputFormat) {
-                    "WEBP" -> 0.72f
-                    "PNG" -> 1.0f
-                    else -> 0.85f
-                }
-                (totalOriginalBytes * qRatio * fmtRatio).toLong()
-            }
+            val qRatio = (qualityValue / 100f).coerceIn(0.15f, 0.90f)
+            (totalOriginalBytes * qRatio).toLong()
         }
     }
 
@@ -192,13 +179,6 @@ fun ImageCompressScreen(
             val outFolder = destDir.apply { if (!exists()) mkdirs() }
             val count = selectedImages.size
 
-            val maxDimension = when (resolutionMax) {
-                "4K" -> 3840
-                "1080p" -> 1920
-                "720p" -> 1280
-                else -> 4096
-            }
-
             selectedImages.forEachIndexed { idx, item ->
                 if (!isActive) return@launch
                 withContext(Dispatchers.Main) {
@@ -206,69 +186,16 @@ fun ImageCompressScreen(
                     progress = (idx.toFloat() / count.toFloat()).coerceIn(0f, 1f)
                 }
 
-                var srcBitmap = ImageEditEngine.loadOrientedBitmap(item.cacheFile.absolutePath, maxDimension = maxDimension)
-                if (srcBitmap != null) {
-                    val isPng = outputFormat == "PNG"
-                    val isWebp = outputFormat == "WEBP"
-                    val ext = if (isPng) "png" else if (isWebp) "webp" else "jpg"
-                    val base = item.name.substringBeforeLast(".")
-                    val outFile = FileUtils.getNonConflictingFile(outFolder, "${base}_compressed.$ext")
+                val srcBmp = ImageEditEngine.loadOrientedBitmap(item.cacheFile.absolutePath, maxDimension = 3840)
+                if (srcBmp != null) {
+                    val base = if (customPrefix.isNotBlank()) customPrefix.trim() else item.name.substringBeforeLast(".")
+                    val outFile = FileUtils.getNonConflictingFile(outFolder, "${base}_compressed.jpg")
 
-                    val compressFmt = when {
-                        isPng -> Bitmap.CompressFormat.PNG
-                        isWebp -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
-                        else -> Bitmap.CompressFormat.JPEG
+                    FileOutputStream(outFile).use { fos ->
+                        srcBmp.compress(Bitmap.CompressFormat.JPEG, qualityValue, fos)
                     }
 
-                    var workingBmp: Bitmap = srcBitmap
-                    if (compressMode == "Target Size" && !isPng) {
-                        val targetBytes = (targetKbText.toLongOrNull() ?: 200L) * 1024L
-                        var currentQuality = 95
-                        var bestBytes: ByteArray? = null
-
-                        // Binary search over quality (95 down to 15)
-                        while (currentQuality >= 15) {
-                            val baos = ByteArrayOutputStream()
-                            workingBmp.compress(compressFmt, currentQuality, baos)
-                            val bytes = baos.toByteArray()
-                            bestBytes = bytes
-                            if (bytes.size <= targetBytes) break
-                            currentQuality -= 15
-                        }
-
-                        // If still over target, downscale dimensions
-                        var scaleStep = 0
-                        while (bestBytes != null && bestBytes.size > targetBytes && scaleStep < 3 && workingBmp.width > 200) {
-                            val scaledWidth = (workingBmp.width * 0.85f).roundToInt()
-                            val scaledHeight = (workingBmp.height * 0.85f).roundToInt()
-                            val scaledBmp = Bitmap.createScaledBitmap(workingBmp, scaledWidth, scaledHeight, true)
-                            if (workingBmp != srcBitmap) {
-                                workingBmp.recycle()
-                            }
-                            workingBmp = scaledBmp
-
-                            val baos = ByteArrayOutputStream()
-                            workingBmp.compress(compressFmt, 40, baos)
-                            bestBytes = baos.toByteArray()
-                            scaleStep++
-                        }
-
-                        if (bestBytes != null) {
-                            FileOutputStream(outFile).use { fos -> fos.write(bestBytes) }
-                        }
-                    } else {
-                        val q = if (isPng) 100 else quality.coerceIn(10, 100)
-                        FileOutputStream(outFile).use { fos ->
-                            workingBmp.compress(compressFmt, q, fos)
-                        }
-                    }
-
-                    if (workingBmp != srcBitmap && !workingBmp.isRecycled) {
-                        workingBmp.recycle()
-                    }
-                    if (!srcBitmap.isRecycled) {
-                        srcBitmap.recycle()
-                    }
+                    srcBmp.recycle()
                     MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
                     compressedOutputs.add(outFile)
                 }
@@ -306,7 +233,7 @@ fun ImageCompressScreen(
         title = "Image Compressor",
         icon = Icons.Rounded.PhotoSizeSelectLarge,
         accentColor = Color(0xFF0EA5E9),
-        shortDescription = "Compress photo file sizes offline with quality sliders or target KB limits while preserving visual clarity.",
+        shortDescription = "Compress photo file sizes offline using 4 discrete compression modes with immediate output size estimates.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
         dockedActionContent = {
@@ -322,14 +249,14 @@ fun ImageCompressScreen(
                 Icon(Icons.Rounded.Compress, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isProcessing) "Compressing..." else if (selectedImages.isEmpty()) "Select Photos to Compress" else "Compress ${selectedImages.size} Photo(s)",
+                    text = if (isProcessing) "Compressing..." else if (selectedImages.isEmpty()) "Select Photos First" else "Compress ${selectedImages.size} Photo(s)",
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium
                 )
             }
         }
     ) {
-        // File Picker
+        // Section 1: File Picker Card
         TallFilePickerCard(
             title = if (selectedImages.isEmpty()) "Select Photos to Compress" else "${selectedImages.size} Photo(s) Selected",
             subtitle = if (selectedImages.isEmpty()) "Tap to pick images (single or batch)" else "Original total: ${FormatUtils.formatBytes(totalOriginalBytes)}",
@@ -339,7 +266,7 @@ fun ImageCompressScreen(
             onClick = { multiPicker.launch("image/*") }
         )
 
-        // Staged Files Preview
+        // Staged Files Strip
         if (selectedImages.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -403,7 +330,7 @@ fun ImageCompressScreen(
             }
         }
 
-        // Settings Card 1: Compression Mode
+        // Section 2: Output Settings Card (4 Discrete Modes + Estimated Size Banner)
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -414,143 +341,52 @@ fun ImageCompressScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Compression Mode", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Quality", "Target Size").forEach { mode ->
-                            FilterChip(
-                                selected = compressMode == mode,
-                                onClick = { compressMode = mode },
-                                enabled = !isProcessing,
-                                label = { Text(mode, fontWeight = FontWeight.Bold) }
-                            )
-                        }
-                    }
-                }
+                Text("Compression Mode", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
 
-                if (compressMode == "Quality") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("High (85%)" to 85, "Balanced (70%)" to 70, "Small (45%)" to 45).forEach { (label, qVal) ->
-                            FilterChip(
-                                selected = quality == qVal,
-                                onClick = { quality = qVal },
-                                enabled = !isProcessing,
-                                label = { Text(label, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Quality Level", style = MaterialTheme.typography.labelLarge)
-                            Text("$quality%", fontWeight = FontWeight.Bold, color = Color(0xFF0EA5E9))
-                        }
-                        ModernSleekSlider(
-                            value = quality.toFloat(),
-                            onValueChange = { quality = it.roundToInt() },
-                            valueRange = 10f..100f,
-                            activeColor = Color(0xFF0EA5E9),
+                // 4 Discrete Modes
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "Low Compression" to "High quality · Small file reduction (~85%)",
+                        "Balanced" to "Recommended · Optimal quality & size (~70%)",
+                        "High Compression" to "Smaller size · Slight quality change (~45%)",
+                        "Extreme Compression" to "Max size reduction · Web & email (~25%)"
+                    ).forEach { (modeLabel, desc) ->
+                        FilterChip(
+                            selected = selectedMode == modeLabel,
+                            onClick = { selectedMode = modeLabel },
+                            enabled = !isProcessing,
+                            label = {
+                                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                    Text(modeLabel, fontWeight = FontWeight.Bold)
+                                    Text(desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("100 KB", "200 KB", "500 KB", "1 MB").forEach { chip ->
-                            val kbVal = when (chip) {
-                                "100 KB" -> "100"
-                                "200 KB" -> "200"
-                                "500 KB" -> "500"
-                                else -> "1024"
-                            }
-                            FilterChip(
-                                selected = targetKbText == kbVal,
-                                onClick = { targetKbText = kbVal },
-                                enabled = !isProcessing,
-                                label = { Text(chip, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = targetKbText,
-                        onValueChange = { targetKbText = it.filter { c -> c.isDigit() } },
-                        label = { Text("Target Max File Size per Image (KB)") },
-                        suffix = { Text("KB") },
-                        singleLine = true,
-                        enabled = !isProcessing,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
+
+                OutlinedTextField(
+                    value = customPrefix,
+                    onValueChange = { customPrefix = it },
+                    label = { Text("Custom Output Name Prefix (Optional)") },
+                    singleLine = true,
+                    enabled = !isProcessing,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                ToolSaveLocationRow(
+                    dir = destDir,
+                    accentColor = Color(0xFF0EA5E9),
+                    enabled = !isProcessing,
+                    onChangeClick = { showFolderPicker = true }
+                )
             }
         }
-
-        // Settings Card 2: Resolution & Format
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text("Resolution & Output Format", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Max Resolution", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Original", "4K", "1080p", "720p").forEach { res ->
-                            FilterChip(
-                                selected = resolutionMax == res,
-                                onClick = { resolutionMax = res },
-                                enabled = !isProcessing,
-                                label = { Text(res) }
-                            )
-                        }
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Format", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("JPG", "WEBP", "PNG").forEach { fmt ->
-                            FilterChip(
-                                selected = outputFormat == fmt,
-                                onClick = { outputFormat = fmt },
-                                enabled = !isProcessing,
-                                label = { Text(fmt, fontWeight = FontWeight.Bold) }
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Strip EXIF & Location Metadata", fontWeight = FontWeight.SemiBold)
-                        Text("Removes camera model & GPS coordinates for privacy", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = stripExif, onCheckedChange = { stripExif = it }, enabled = !isProcessing)
-                }
-            }
-        }
-
-        // Save Location Card
-        ToolSaveLocationRow(
-            dir = destDir,
-            accentColor = Color(0xFF0EA5E9),
-            enabled = !isProcessing,
-            onChangeClick = { showFolderPicker = true }
-        )
 
         // Estimated Size Banner
         if (selectedImages.isNotEmpty()) {
+            val savedPct = (((totalOriginalBytes - estimatedCompressedBytes).toFloat() / totalOriginalBytes) * 100f).roundToInt().coerceIn(5, 88)
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = Color(0xFF0EA5E9).copy(alpha = 0.12f),
@@ -568,7 +404,7 @@ fun ImageCompressScreen(
                     }
                     Text("→", style = MaterialTheme.typography.titleLarge, color = Color(0xFF0EA5E9))
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("Estimated Total", style = MaterialTheme.typography.labelSmall, color = Color(0xFF0EA5E9), fontWeight = FontWeight.SemiBold)
+                        Text("Estimated Total (-$savedPct%)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF0EA5E9), fontWeight = FontWeight.SemiBold)
                         Text("~${FormatUtils.formatBytes(estimatedCompressedBytes)}", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium, color = Color(0xFF0EA5E9))
                     }
                 }
@@ -588,7 +424,7 @@ fun ImageCompressScreen(
             }
         }
 
-        // Completed Outputs List
+        // Section 3: Completed Outputs List
         CompletedOutputsSection(outputs = compressedOutputs, accentColor = Color(0xFF0EA5E9))
     }
 
@@ -645,7 +481,7 @@ fun ImageCompressScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Box(modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))) {
+                                Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(8.dp))) {
                                     AsyncImage(
                                         model = item.cacheFile,
                                         contentDescription = item.name,

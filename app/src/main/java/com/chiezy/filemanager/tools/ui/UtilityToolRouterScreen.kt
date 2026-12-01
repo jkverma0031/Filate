@@ -12,10 +12,8 @@ fun UtilityToolRouterScreen(
 ) {
     when (toolId) {
         AppTool.IMAGE_FORMAT_CONVERTER.id -> ImageConverterScreen(onNavigateBack, onNavigateToPremium)
-        AppTool.IMAGE_WATERMARK.id -> ImageWatermarkScreen(onNavigateBack, onNavigateToPremium)
         AppTool.PDF_COMPRESSOR.id -> PdfCompressorScreen(onNavigateBack, onOpenPdf, onNavigateToPremium)
         AppTool.PDF_TO_IMAGES.id -> PdfToImagesScreen(onNavigateBack, onNavigateToPremium)
-        AppTool.PDF_WATERMARK.id -> PdfWatermarkScreen(onNavigateBack, onOpenPdf, onNavigateToPremium)
         AppTool.PDF_EDITOR.id -> PdfEditorLauncherScreen(onNavigateBack, onOpenPdf, onNavigateToPremium)
         AppTool.PPT_TO_PDF.id -> PptToPdfScreen(onNavigateBack, onOpenPdf, onNavigateToPremium)
         AppTool.VIDEO_TO_MP3.id -> VideoToAudioScreen(onNavigateBack, onNavigateToPremium)
