@@ -10,15 +10,15 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -63,46 +64,43 @@ import com.chiezy.filemanager.ui.viewer.UniversalDocumentViewerScreen
 import com.chiezy.filemanager.util.FileUtils
 import java.io.File
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
 private val SmoothEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 @Composable
 fun AppBottomNavigationBar(
     activeTab: String,
-    onNavigateHome: () -> Unit,
     onNavigateRecents: () -> Unit,
     onNavigateTools: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 8.dp,
+        shadowElevation = 6.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
+                .height(50.dp)
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             NavigationBarItem(
-                selected = activeTab == "home",
-                onClick = onNavigateHome,
-                icon = { Icon(if (activeTab == "home") Icons.Rounded.Home else Icons.Outlined.Home, contentDescription = "Home") },
-                label = { Text("Home", fontWeight = if (activeTab == "home") FontWeight.Bold else FontWeight.Medium) }
-            )
-            NavigationBarItem(
                 selected = activeTab == "recents",
                 onClick = onNavigateRecents,
-                icon = { Icon(if (activeTab == "recents") Icons.Rounded.Schedule else Icons.Outlined.Schedule, contentDescription = "Recents") },
-                label = { Text("Recents", fontWeight = if (activeTab == "recents") FontWeight.Bold else FontWeight.Medium) }
+                icon = { Icon(if (activeTab == "recents") Icons.Rounded.Schedule else Icons.Outlined.Schedule, contentDescription = "Recents", modifier = Modifier.size(19.dp)) },
+                label = { Text("Recents", fontSize = 11.sp, fontWeight = if (activeTab == "recents") FontWeight.Bold else FontWeight.Medium) }
             )
             NavigationBarItem(
                 selected = activeTab == "tools",
                 onClick = onNavigateTools,
-                icon = { Icon(if (activeTab == "tools") Icons.Rounded.GridView else Icons.Outlined.GridView, contentDescription = "Tools") },
-                label = { Text("Tools", fontWeight = if (activeTab == "tools") FontWeight.Bold else FontWeight.Medium) }
+                icon = { Icon(if (activeTab == "tools") Icons.Rounded.GridView else Icons.Outlined.GridView, contentDescription = "Tools", modifier = Modifier.size(19.dp)) },
+                label = { Text("Tools", fontSize = 11.sp, fontWeight = if (activeTab == "tools") FontWeight.Bold else FontWeight.Medium) }
             )
         }
     }
@@ -234,7 +232,6 @@ fun AppNavHost(
                 bottomBar = {
                     AppBottomNavigationBar(
                         activeTab = "home",
-                        onNavigateHome = {},
                         onNavigateRecents = { navController.navigate(RecentFilesRoute) { launchSingleTop = true } },
                         onNavigateTools = { navController.navigate(AllToolsRoute) { launchSingleTop = true } }
                     )
@@ -347,7 +344,6 @@ fun AppNavHost(
                 bottomBar = {
                     AppBottomNavigationBar(
                         activeTab = "tools",
-                        onNavigateHome = { navController.navigate(HomeRoute) { popUpTo(HomeRoute) { inclusive = true } } },
                         onNavigateRecents = { navController.navigate(RecentFilesRoute) { launchSingleTop = true } },
                         onNavigateTools = {}
                     )
@@ -620,7 +616,6 @@ fun AppNavHost(
                 bottomBar = {
                     AppBottomNavigationBar(
                         activeTab = "recents",
-                        onNavigateHome = { navController.navigate(HomeRoute) { popUpTo(HomeRoute) { inclusive = true } } },
                         onNavigateRecents = {},
                         onNavigateTools = { navController.navigate(AllToolsRoute) { launchSingleTop = true } }
                     )

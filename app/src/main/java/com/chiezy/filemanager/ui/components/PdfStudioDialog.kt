@@ -638,9 +638,17 @@ fun PdfStudioDialog(
                                                         selectedIndex = idx
                                                     },
                                                     onDragEnd = {
-                                                        val start = reorderStartSnapshot
-                                                        if (start != null && start.pages != pages.toList()) {
-                                                            recordSnapshot(start.pages, start.selectedIndex)
+                                                        if (draggedIndex != -1) {
+                                                            val target = (draggedIndex + (dragOffsetX / stepPx).roundToInt()).coerceIn(0, pages.lastIndex)
+                                                            if (target != draggedIndex) {
+                                                                val moved = pages.removeAt(draggedIndex)
+                                                                pages.add(target, moved)
+                                                                selectedIndex = target
+                                                            }
+                                                            val start = reorderStartSnapshot
+                                                            if (start != null && start.pages != pages.toList()) {
+                                                                recordSnapshot(start.pages, start.selectedIndex)
+                                                            }
                                                         }
                                                         reorderStartSnapshot = null
                                                         draggedIndex = -1
@@ -654,21 +662,6 @@ fun PdfStudioDialog(
                                                     onDrag = { change, drag ->
                                                         change.consume()
                                                         dragOffsetX += drag.x
-                                                        if (dragOffsetX > stepPx && draggedIndex in 0 until pages.lastIndex) {
-                                                            val tmp = pages[draggedIndex]
-                                                            pages[draggedIndex] = pages[draggedIndex + 1]
-                                                            pages[draggedIndex + 1] = tmp
-                                                            draggedIndex++
-                                                            selectedIndex = draggedIndex
-                                                            dragOffsetX -= stepPx
-                                                        } else if (dragOffsetX < -stepPx && draggedIndex > 0) {
-                                                            val tmp = pages[draggedIndex]
-                                                            pages[draggedIndex] = pages[draggedIndex - 1]
-                                                            pages[draggedIndex - 1] = tmp
-                                                            draggedIndex--
-                                                            selectedIndex = draggedIndex
-                                                            dragOffsetX += stepPx
-                                                        }
                                                     }
                                                 )
                                             }

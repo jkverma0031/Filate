@@ -456,13 +456,26 @@ fun PptToPdfScreen(
                     ) {
                         itemsIndexed(selectedPpts, key = { idx, d -> "${idx}_${d.uri}" }) { idx, ppt ->
                             val isDragging = idx == draggedIndex
+                            val rowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { 58.dp.toPx() }
+                            val hoverTargetIndex = if (draggedIndex != -1) {
+                                (draggedIndex + (dragOffsetY / rowHeightPx).roundToInt()).coerceIn(0, selectedPpts.lastIndex)
+                            } else -1
+                            val isHoverTarget = draggedIndex != -1 && idx == hoverTargetIndex && !isDragging
+
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isDragging) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(if (isDragging) 1.5.dp else 1.dp, if (isDragging) accentColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                color = when {
+                                    isDragging -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                                    isHoverTarget -> accentColor.copy(alpha = 0.22f)
+                                    else -> MaterialTheme.colorScheme.surfaceContainer
+                                },
+                                border = BorderStroke(
+                                    width = if (isDragging || isHoverTarget) 1.5.dp else 1.dp,
+                                    color = if (isDragging || isHoverTarget) accentColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .zIndex(if (isDragging) 5f else 1f)
+                                    .zIndex(if (isDragging) 10f else 1f)
                                     .offset { IntOffset(0, if (isDragging) dragOffsetY.roundToInt() else 0) }
                             ) {
                                 Row(
@@ -471,10 +484,10 @@ fun PptToPdfScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DragHandle,
-                                        contentDescription = "Drag to reorder",
+                                        contentDescription = "Drag handle",
                                         tint = accentColor,
                                         modifier = Modifier
-                                            .padding(end = 8.dp)
+                                            .padding(end = 10.dp)
                                             .size(24.dp)
                                             .pointerInput(idx, selectedPpts.size) {
                                                 detectDragGestures(
@@ -483,6 +496,13 @@ fun PptToPdfScreen(
                                                         dragOffsetY = 0f
                                                     },
                                                     onDragEnd = {
+                                                        if (draggedIndex != -1) {
+                                                            val target = (draggedIndex + (dragOffsetY / rowHeightPx).roundToInt()).coerceIn(0, selectedPpts.lastIndex)
+                                                            if (target != draggedIndex) {
+                                                                val moved = selectedPpts.removeAt(draggedIndex)
+                                                                selectedPpts.add(target, moved)
+                                                            }
+                                                        }
                                                         draggedIndex = -1
                                                         dragOffsetY = 0f
                                                     },
@@ -493,25 +513,10 @@ fun PptToPdfScreen(
                                                     onDrag = { change, dragAmount ->
                                                         change.consume()
                                                         dragOffsetY += dragAmount.y
-                                                        val threshold = 68f
-                                                        if (dragOffsetY > threshold && draggedIndex < selectedPpts.lastIndex) {
-                                                            val curr = draggedIndex
-                                                            val target = curr + 1
-                                                            val tmp = selectedPpts[curr]
-                                                            selectedPpts[curr] = selectedPpts[target]
-                                                            selectedPpts[target] = tmp
-                                                            draggedIndex = target
-                                                            dragOffsetY = 0f
-                                                            scope.launch { listState.animateScrollBy(60f) }
-                                                        } else if (dragOffsetY < -threshold && draggedIndex > 0) {
-                                                            val curr = draggedIndex
-                                                            val target = curr - 1
-                                                            val tmp = selectedPpts[curr]
-                                                            selectedPpts[curr] = selectedPpts[target]
-                                                            selectedPpts[target] = tmp
-                                                            draggedIndex = target
-                                                            dragOffsetY = 0f
-                                                            scope.launch { listState.animateScrollBy(-60f) }
+                                                        if (dragOffsetY > 110f) {
+                                                            scope.launch { listState.animateScrollBy(40f) }
+                                                        } else if (dragOffsetY < -110f) {
+                                                            scope.launch { listState.animateScrollBy(-40f) }
                                                         }
                                                     }
                                                 )

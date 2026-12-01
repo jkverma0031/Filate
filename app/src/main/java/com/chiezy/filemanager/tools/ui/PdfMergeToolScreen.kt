@@ -452,13 +452,26 @@ fun PdfMergeToolScreen(
                     ) {
                         itemsIndexed(selectedPdfs, key = { idx, item -> "${idx}_${item.uri}" }) { idx, item ->
                             val isDragging = idx == draggedIndex
+                            val rowHeightPx = with(density) { 58.dp.toPx() }
+                            val hoverTargetIndex = if (draggedIndex != -1) {
+                                (draggedIndex + (dragOffsetY / rowHeightPx).roundToInt()).coerceIn(0, selectedPdfs.lastIndex)
+                            } else -1
+                            val isHoverTarget = draggedIndex != -1 && idx == hoverTargetIndex && !isDragging
+
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isDragging) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(if (isDragging) 1.5.dp else 1.dp, if (isDragging) Color(0xFFEF4444) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                color = when {
+                                    isDragging -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                                    isHoverTarget -> Color(0xFFEF4444).copy(alpha = 0.22f)
+                                    else -> MaterialTheme.colorScheme.surfaceContainer
+                                },
+                                border = BorderStroke(
+                                    width = if (isDragging || isHoverTarget) 1.5.dp else 1.dp,
+                                    color = if (isDragging || isHoverTarget) Color(0xFFEF4444) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .zIndex(if (isDragging) 5f else 1f)
+                                    .zIndex(if (isDragging) 10f else 1f)
                                     .offset { IntOffset(0, if (isDragging) dragOffsetY.roundToInt() else 0) }
                             ) {
                                 Row(
@@ -467,10 +480,10 @@ fun PdfMergeToolScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DragHandle,
-                                        contentDescription = "Drag to reorder",
+                                        contentDescription = "Drag handle",
                                         tint = Color(0xFFEF4444),
                                         modifier = Modifier
-                                            .padding(end = 6.dp)
+                                            .padding(end = 10.dp)
                                             .size(24.dp)
                                             .pointerInput(idx, selectedPdfs.size) {
                                                 detectDragGestures(
@@ -479,6 +492,13 @@ fun PdfMergeToolScreen(
                                                         dragOffsetY = 0f
                                                     },
                                                     onDragEnd = {
+                                                        if (draggedIndex != -1) {
+                                                            val target = (draggedIndex + (dragOffsetY / rowHeightPx).roundToInt()).coerceIn(0, selectedPdfs.lastIndex)
+                                                            if (target != draggedIndex) {
+                                                                val moved = selectedPdfs.removeAt(draggedIndex)
+                                                                selectedPdfs.add(target, moved)
+                                                            }
+                                                        }
                                                         draggedIndex = -1
                                                         dragOffsetY = 0f
                                                     },
@@ -489,52 +509,15 @@ fun PdfMergeToolScreen(
                                                     onDrag = { change, dragAmount ->
                                                         change.consume()
                                                         dragOffsetY += dragAmount.y
-                                                        val rowHeightPx = with(density) { 56.dp.toPx() }
-                                                        val indexShift = (dragOffsetY / rowHeightPx).roundToInt()
-                                                        val targetIndex = (draggedIndex + indexShift).coerceIn(0, selectedPdfs.lastIndex)
-                                                        if (targetIndex != draggedIndex) {
-                                                            val moved = selectedPdfs.removeAt(draggedIndex)
-                                                            selectedPdfs.add(targetIndex, moved)
-                                                            dragOffsetY -= (targetIndex - draggedIndex) * rowHeightPx
-                                                            draggedIndex = targetIndex
-                                                        }
                                                         if (dragOffsetY > 110f) {
-                                                            scope.launch { listState.animateScrollBy(35f) }
+                                                            scope.launch { listState.animateScrollBy(40f) }
                                                         } else if (dragOffsetY < -110f) {
-                                                            scope.launch { listState.animateScrollBy(-35f) }
+                                                            scope.launch { listState.animateScrollBy(-40f) }
                                                         }
                                                     }
                                                 )
                                             }
                                     )
-
-                                    // Up / Down Step Arrows for 1-step adjustments
-                                    Column {
-                                        IconButton(
-                                            onClick = {
-                                                if (idx > 0) {
-                                                    val moved = selectedPdfs.removeAt(idx)
-                                                    selectedPdfs.add(idx - 1, moved)
-                                                }
-                                            },
-                                            enabled = idx > 0,
-                                            modifier = Modifier.size(20.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move Up", modifier = Modifier.size(14.dp))
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                if (idx < selectedPdfs.lastIndex) {
-                                                    val moved = selectedPdfs.removeAt(idx)
-                                                    selectedPdfs.add(idx + 1, moved)
-                                                }
-                                            },
-                                            enabled = idx < selectedPdfs.lastIndex,
-                                            modifier = Modifier.size(20.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move Down", modifier = Modifier.size(14.dp))
-                                        }
-                                    }
 
                                     Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(10.dp))
