@@ -1823,7 +1823,7 @@ private fun PdfToolsSection(
                         }
                     }
                     else -> {
-                        // Page 3 (New Tools: Lock PDF, Unlock PDF, Video Size)
+                        // Page 3 (New Tools in 4x2 grid with empty second row)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1853,6 +1853,16 @@ private fun PdfToolsSection(
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.weight(1f))
+                        }
+
+                        // Empty second row to maintain the 4x2 grid height and footprint
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            repeat(4) {
+                                Spacer(modifier = Modifier.weight(1f).height(62.dp))
+                            }
                         }
                     }
                 }
