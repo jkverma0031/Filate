@@ -28,18 +28,22 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -70,8 +74,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -100,9 +102,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -113,6 +117,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.roundToInt
 
 private enum class PdfReadingTheme(
     val label: String,
@@ -171,7 +176,6 @@ fun PdfViewerScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    // Bounded bitmap caches (max 12 full pages, 36 thumbnails) to prevent OOM on huge PDFs
     val pageBitmaps = remember { mutableStateMapOf<Int, Bitmap>() }
     val pageLruOrder = remember { mutableListOf<Int>() }
     val thumbBitmaps = remember { mutableStateMapOf<Int, Bitmap>() }
@@ -186,7 +190,6 @@ fun PdfViewerScreen(
         }
     }
 
-    // Reader UI State
     var readingTheme by remember { mutableStateOf(PdfReadingTheme.LIGHT) }
     var layoutMode by remember { mutableStateOf(PdfLayoutMode.CONTINUOUS) }
     var showChrome by remember { mutableStateOf(true) }
@@ -194,7 +197,6 @@ fun PdfViewerScreen(
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showInfoSheet by remember { mutableStateOf(false) }
 
-    // Zoom State
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var panOffsetX by remember { mutableFloatStateOf(0f) }
     var containerWidthPx by remember { mutableFloatStateOf(1f) }
@@ -209,9 +211,6 @@ fun PdfViewerScreen(
             else (pagerState.currentPage + 1).coerceIn(1, pageCount)
         }
     }
-
-    var isScrubbingPage by remember { mutableStateOf(false) }
-    var scrubPageValue by remember { mutableFloatStateOf(1f) }
 
     fun jumpToPage(oneBasedPage: Int) {
         val targetIdx = (oneBasedPage - 1).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
@@ -270,7 +269,6 @@ fun PdfViewerScreen(
         PdfReadingTheme.DARK -> NightInvertPageFilter
     }
 
-    // 100% Opaque Full-Bleed Reader Stage
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -286,9 +284,7 @@ fun PdfViewerScreen(
 
             errorMessage != null -> {
                 Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(32.dp),
+                    modifier = Modifier.align(Alignment.Center).padding(32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -347,7 +343,7 @@ fun PdfViewerScreen(
                     LazyColumn(
                         state = listState,
                         modifier = zoomModifier,
-                        contentPadding = PaddingValues(top = 84.dp, bottom = 128.dp, start = 12.dp, end = 12.dp),
+                        contentPadding = PaddingValues(top = 84.dp, bottom = 92.dp, start = 12.dp, end = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -371,7 +367,7 @@ fun PdfViewerScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 12.dp, vertical = 84.dp),
+                                .padding(start = 12.dp, end = 20.dp, top = 84.dp, bottom = 92.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             PdfRenderedPageCard(
@@ -385,10 +381,26 @@ fun PdfViewerScreen(
                         }
                     }
                 }
+
+                // ── Right-Edge Side Scrollbar with Live Page Number Pill (Adobe Acrobat / Drive Style) ──
+                if (pageCount > 1) {
+                    PdfSidePageScrollbar(
+                        currentPage = currentPage,
+                        pageCount = pageCount,
+                        theme = readingTheme,
+                        onScrubToPage = { target -> jumpToPage(target) },
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(top = 74.dp, bottom = 78.dp, end = 4.dp)
+                    )
+                }
             }
         }
 
-        // ── Top Bar (Auto-Hides on Tap) ──
+        // ── Top Bar ──
         AnimatedVisibility(
             visible = showChrome,
             enter = fadeIn() + slideInVertically { -it },
@@ -438,7 +450,7 @@ fun PdfViewerScreen(
             }
         }
 
-        // ── Flush Edge-to-Edge Docked Bottom Reader Bar (Page Scrubber + Quick Actions) ──
+        // ── Clean Docked Bottom Action Bar ──
         AnimatedVisibility(
             visible = showChrome && pageCount > 0,
             enter = fadeIn() + slideInVertically { it },
@@ -452,48 +464,10 @@ fun PdfViewerScreen(
                     .navigationBarsPadding()
             ) {
                 HorizontalDivider(color = readingTheme.border)
-
-                if (pageCount > 1) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        val shownPage = if (isScrubbingPage) scrubPageValue.toInt() else currentPage
-                        Text(
-                            text = "$shownPage / $pageCount",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = readingTheme.accent,
-                            modifier = Modifier.width(56.dp)
-                        )
-                        Slider(
-                            value = if (isScrubbingPage) scrubPageValue else currentPage.toFloat(),
-                            onValueChange = {
-                                isScrubbingPage = true
-                                scrubPageValue = it
-                            },
-                            onValueChangeFinished = {
-                                jumpToPage(scrubPageValue.toInt())
-                                isScrubbingPage = false
-                            },
-                            valueRange = 1f..pageCount.toFloat(),
-                            colors = SliderDefaults.colors(
-                                thumbColor = readingTheme.accent,
-                                activeTrackColor = readingTheme.accent,
-                                inactiveTrackColor = readingTheme.border
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -569,9 +543,7 @@ fun PdfViewerScreen(
                     columns = GridCells.Fixed(3),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
                 ) {
                     items(pageCount) { idx ->
                         val isCurrent = (idx + 1) == currentPage
@@ -704,6 +676,111 @@ fun PdfViewerScreen(
     }
 }
 
+/**
+ * Right-edge draggable fast-scroll bar with attached live `Page / Total` badge.
+ */
+@Composable
+private fun PdfSidePageScrollbar(
+    currentPage: Int,
+    pageCount: Int,
+    theme: PdfReadingTheme,
+    onScrubToPage: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    var isDragging by remember { mutableStateOf(false) }
+    var isVisible by remember { mutableStateOf(true) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(currentPage, isDragging) {
+        isVisible = true
+        if (!isDragging) {
+            kotlinx.coroutines.delay(1400)
+            isVisible = false
+        }
+    }
+
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isVisible) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = if (isVisible) 140 else 350),
+        label = "pdfScrollAlpha"
+    )
+
+    val activeFraction = if (isDragging) {
+        dragFraction
+    } else {
+        ((currentPage - 1).toFloat() / (pageCount - 1).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    }
+    val displayedPage = if (isDragging) {
+        (1 + dragFraction * (pageCount - 1)).roundToInt().coerceIn(1, pageCount)
+    } else {
+        currentPage
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .width(96.dp)
+            .pointerInput(pageCount) {
+                detectVerticalDragGestures(
+                    onDragStart = { offset ->
+                        isDragging = true
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        dragFraction = (offset.y / h).coerceIn(0f, 1f)
+                        onScrubToPage((1 + dragFraction * (pageCount - 1)).roundToInt().coerceIn(1, pageCount))
+                    },
+                    onDragEnd = { isDragging = false },
+                    onDragCancel = { isDragging = false },
+                    onVerticalDrag = { change, _ ->
+                        change.consume()
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        dragFraction = (change.position.y / h).coerceIn(0f, 1f)
+                        onScrubToPage((1 + dragFraction * (pageCount - 1)).roundToInt().coerceIn(1, pageCount))
+                    }
+                )
+            }
+    ) {
+        if (alpha <= 0.01f && !isDragging) return@BoxWithConstraints
+
+        val trackH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val thumbH = with(density) { 40.dp.toPx() }
+        val maxOffset = (trackH - thumbH).coerceAtLeast(0f)
+        val offsetY = (maxOffset * activeFraction).roundToInt()
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset { IntOffset(0, offsetY) }
+                .graphicsLayer { this.alpha = alpha },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (isDragging) theme.accent else Color(0xE6141821),
+                border = BorderStroke(1.dp, if (isDragging) theme.accent else Color.White.copy(alpha = 0.14f)),
+                shadowElevation = if (isDragging) 8.dp else 4.dp
+            ) {
+                Text(
+                    text = "$displayedPage / $pageCount",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = if (isDragging) theme.accent else Color(0xB3374151),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .width(if (isDragging) 6.dp else 4.dp)
+                    .height(40.dp)
+            ) {}
+        }
+    }
+}
+
 @Composable
 private fun PdfRenderedPageCard(
     pageIndex: Int,
@@ -750,9 +827,7 @@ private fun PdfRenderedPageCard(
             )
         } else {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f / 1.414f),
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f / 1.414f),
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
@@ -794,9 +869,7 @@ private fun PdfThumbnailTile(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier

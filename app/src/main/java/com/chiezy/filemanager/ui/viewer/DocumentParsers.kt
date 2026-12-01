@@ -6,6 +6,8 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.File
 import java.io.StringReader
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.charset.Charset
 import java.util.zip.ZipFile
 
@@ -78,7 +80,7 @@ internal fun parseDocumentOffline(file: File): ParsedDocumentContent {
             }
         }
     } catch (e: Exception) {
-        ParsedDocumentContent.Error("Unable to read ${file.name}: ${e.localizedMessage ?: "Unsupported file structure"}")
+        ParsedDocumentContent.Error("Unable to read ${file.name}:${e.localizedMessage ?: "Unsupported file structure"}")
     }
 }
 
@@ -178,7 +180,6 @@ private fun parseXlsxFile(file: File): ParsedDocumentContent {
             }
         }
 
-        // Read actual worksheet tab names from xl/workbook.xml
         val sheetNames = mutableListOf<String>()
         zip.getEntry("xl/workbook.xml")?.let { entry ->
             val xml = zip.getInputStream(entry).bufferedReader().readText()
@@ -506,43 +507,90 @@ private fun parseRtfRich(file: File): ParsedDocumentContent {
 }
 
 private fun parseLegacyWord(file: File): ParsedDocumentContent {
-    val lines = extractBinaryStrings(file)
+    val lines = extractCleanLegacyDocText(file)
     val blocks = lines.mapIndexed { idx, s ->
-        if (idx == 0) DocBlock.Heading(s, 1) else DocBlock.Paragraph(s)
+        if (idx == 0 && s.length < 80) DocBlock.Heading(s, 1) else DocBlock.Paragraph(s)
     }
-    return ParsedDocumentContent.RichDoc(blocks.ifEmpty { listOf(DocBlock.Paragraph("Legacy binary .doc preview unavailable.")) }, "Word (.doc)")
+    return ParsedDocumentContent.RichDoc(
+        blocks.ifEmpty { listOf(DocBlock.Paragraph("Legacy binary .doc preview unavailable.")) },
+        "Word (.doc)"
+    )
 }
 
 private fun parseLegacyExcel(file: File): ParsedDocumentContent {
-    val lines = extractBinaryStrings(file)
+    val lines = extractCleanLegacyDocText(file)
     val rows = lines.map { line -> line.split('\t', ',', ';').map { it.trim() }.filter { it.isNotEmpty() } }.filter { it.isNotEmpty() }
     return if (rows.isEmpty()) ParsedDocumentContent.Error("Legacy .xls preview unavailable.")
     else ParsedDocumentContent.Sheets(listOf(SheetTable("Sheet 1", rows)), "Excel (.xls)")
 }
 
 private fun parseLegacySlides(file: File): ParsedDocumentContent {
-    val lines = extractBinaryStrings(file)
+    val lines = extractCleanLegacyDocText(file)
     val slides = lines.chunked(5).mapIndexed { idx, chunk ->
         PresentationSlide(idx + 1, chunk.firstOrNull() ?: "Slide ${idx + 1}", chunk.drop(1))
     }
     return ParsedDocumentContent.Slides(slides.ifEmpty { listOf(PresentationSlide(1, "Legacy .ppt preview unavailable", emptyList())) }, "PowerPoint (.ppt)")
 }
 
-private fun extractBinaryStrings(file: File): List<String> {
-    val bytes = file.readBytes().let { if (it.size > 1_500_000) it.copyOf(1_500_000) else it }
-    val utf16 = String(bytes, Charset.forName("UTF-16LE"))
-    val lines = utf16.split('\r', '\n', '\u0007')
-        .map { seg -> seg.filter { ch -> ch == ' ' || ch in '\u0021'..'\u007E' || ch.code in 0x0900..0x097F }.trim() }
-        .filter { it.length >= 4 }
-        .take(1000)
-        .toMutableList()
-    if (lines.size < 4) {
-        val ascii = String(bytes, Charsets.ISO_8859_1)
-            .split('\r', '\n', '\u0000')
-            .map { s -> s.filter { it in '\u0020'..'\u007E' }.trim() }
-            .filter { it.length >= 5 }
-            .take(1000)
-        lines.addAll(ascii)
+/**
+ * Extracts human-readable document body text from legacy binary Office (.doc/.xls/.ppt) files
+ * while stripping out internal font tables (Times New Roman/Arial/Liberation...), stylesheet
+ * headers, and control-character noise.
+ */
+private fun extractCleanLegacyDocText(file: File): List<String> {
+    val bytes = file.readBytes().let { if (it.size > 2_000_000) it.copyOf(2_000_000) else it }
+
+    // Try locating the Word FIB (magic 0xA5EC) inside the OLE2 stream to jump straight to fcMin..fcMac
+    var sliceStart = 0
+    var sliceEnd = bytes.size
+    for (offset in 512..minOf(bytes.size - 32, 4096) step 512) {
+        val magic = ((bytes[offset + 1].toInt() and 0xFF) shl 8) or (bytes[offset].toInt() and 0xFF)
+        if (magic == 0xA5EC && offset + 28 < bytes.size) {
+            val buf = ByteBuffer.wrap(bytes, offset, 32).order(ByteOrder.LITTLE_ENDIAN)
+            val fcMin = buf.getInt(24)
+            val fcMac = buf.getInt(28)
+            if (fcMin > 0 && fcMac > fcMin && offset + fcMac <= bytes.size) {
+                sliceStart = offset + fcMin
+                sliceEnd = offset + fcMac
+            }
+            break
+        }
     }
-    return lines
+
+    val targetBytes = bytes.copyOfRange(sliceStart, sliceEnd)
+
+    fun isCleanHumanParagraph(s: String): Boolean {
+        if (s.length < 4) return false
+        // Filter out Word font table & internal style dump lines
+        val lower = s.lowercase()
+        if (lower.contains("times new roman") || lower.contains("liberation serif") ||
+            lower.contains("dejavu sans") || lower.contains("arial unicode") ||
+            lower.contains("normal.dot") || lower.contains("microsoft word") ||
+            lower.contains("table contents") || lower.contains("root entry") ||
+            lower.contains("worddocument") || lower.contains("summaryinformation")
+        ) return false
+
+        val letters = s.count { it.isLetter() }
+        val symbols = s.count { !it.isLetterOrDigit() && !it.isWhitespace() && it !in setOf('.', ',', ';', ':', '!', '?', '-', '\'', '"', '(', ')') }
+        // Require majority real letters and very few binary symbol artifacts
+        return letters >= (s.length * 0.55f) && symbols <= 2
+    }
+
+    val ascii = String(targetBytes, Charsets.ISO_8859_1)
+        .split('\r', '\n', '\u0000', '\u0007')
+        .map { seg -> seg.filter { it in '\u0020'..'\u007E' }.trim() }
+        .filter { isCleanHumanParagraph(it) }
+        .take(1500)
+        .toMutableList()
+
+    if (ascii.size < 3) {
+        val utf16 = String(targetBytes, Charset.forName("UTF-16LE"))
+            .split('\r', '\n', '\u0000', '\u0007')
+            .map { seg -> seg.filter { it == ' ' || it in '\u0021'..'\u007E' || it.code in 0x0900..0x097F }.trim() }
+            .filter { isCleanHumanParagraph(it) }
+            .take(1500)
+        ascii.addAll(utf16)
+    }
+
+    return ascii
 }

@@ -1,8 +1,7 @@
 package com.chiezy.filemanager.ui.viewer
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -11,28 +10,37 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,17 +49,17 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TextFormat
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,26 +71,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -90,14 +103,17 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.FileProvider
 import com.chiezy.filemanager.util.FileUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.roundToInt
 
 private enum class ReaderSurfaceTheme(
     val label: String,
@@ -181,9 +197,8 @@ fun UniversalDocumentViewerScreen(
     val isCode = parsed is ParsedDocumentContent.CodeOrText
     val isWeb = parsed is ParsedDocumentContent.WebPage
     val isSlides = parsed is ParsedDocumentContent.Slides
-    val allowImmersiveHide = parsed is ParsedDocumentContent.RichDoc || isSlides
+    val allowImmersiveHide = isSlides
 
-    // 100% Opaque Full-Screen Container
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -191,7 +206,7 @@ fun UniversalDocumentViewerScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // ── Single Clean Top App Bar ──
+        // ── Single Clean Top Bar (Back, Title, Search, Aa, Share) ──
         AnimatedVisibility(
             visible = showChrome || !allowImmersiveHide || showSearch,
             enter = fadeIn() + slideInVertically { -it },
@@ -246,28 +261,15 @@ fun UniversalDocumentViewerScreen(
                         Icon(Icons.Rounded.TextFormat, contentDescription = "Display Settings", tint = theme.text)
                     }
 
-                    IconButton(
-                        onClick = {
-                            val copyText = extractCopyableText(parsed, selectedSheetIdx)
-                            if (copyText.isNotBlank()) {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText(file.name, copyText.take(250_000)))
-                                Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = theme.text)
-                    }
-
-                    IconButton(onClick = { FileUtils.openFile(context, file) }) {
-                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open Externally", tint = theme.text)
+                    IconButton(onClick = { shareDocumentFile(context, file) }) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share", tint = theme.text)
                     }
                 }
                 HorizontalDivider(color = theme.border)
             }
         }
 
-        // ── Main Viewer Stage ──
+        // ── Viewer Stage ──
         when (val content = parsed) {
             null -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -284,7 +286,7 @@ fun UniversalDocumentViewerScreen(
                 }
             }
 
-            // 1. GOOGLE DOCS / APPLE BOOKS STYLE DOCUMENT READER
+            // 1. RICH DOCUMENT READER (Selectable Text + Interactive Height Scrollbar)
             is ParsedDocumentContent.RichDoc -> {
                 val listState = rememberLazyListState()
                 val matchIndices = remember(content, searchQuery) {
@@ -323,91 +325,110 @@ fun UniversalDocumentViewerScreen(
                     )
                 }
 
-                LazyColumn(
-                    state = listState,
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .background(theme.surfaceBg)
-                        .pointerInput(Unit) { detectTapGestures(onTap = { showChrome = !showChrome }) },
-                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 22.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    itemsIndexed(content.blocks) { _, block ->
-                        when (block) {
-                            is DocBlock.Heading -> {
-                                val sizeSp = when (block.level) {
-                                    1 -> 23f * fontScale
-                                    2 -> 19f * fontScale
-                                    else -> 16.5f * fontScale
-                                }
-                                Text(
-                                    text = highlightQuery(block.text, searchQuery),
-                                    fontFamily = fontChoice.family,
-                                    fontSize = sizeSp.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = theme.text,
-                                    lineHeight = (sizeSp * 1.32f).sp,
-                                    modifier = Modifier.padding(top = if (block.level == 1) 6.dp else 4.dp)
-                                )
-                            }
-
-                            is DocBlock.Paragraph -> {
-                                val bodySp = 15.5f * fontScale
-                                Row(verticalAlignment = Alignment.Top) {
-                                    if (block.isBullet) {
-                                        Text("•  ", fontSize = bodySp.sp, fontWeight = FontWeight.Bold, color = theme.accent)
+                    SelectionContainer {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 20.dp, end = 24.dp, top = 20.dp, bottom = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            itemsIndexed(content.blocks) { _, block ->
+                                when (block) {
+                                    is DocBlock.Heading -> {
+                                        val sizeSp = when (block.level) {
+                                            1 -> 23f * fontScale
+                                            2 -> 19f * fontScale
+                                            else -> 16.5f * fontScale
+                                        }
+                                        Text(
+                                            text = highlightQuery(block.text, searchQuery),
+                                            fontFamily = fontChoice.family,
+                                            fontSize = sizeSp.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = theme.text,
+                                            lineHeight = (sizeSp * 1.32f).sp,
+                                            modifier = Modifier.padding(top = if (block.level == 1) 6.dp else 4.dp)
+                                        )
                                     }
-                                    Text(
-                                        text = highlightQuery(block.text, searchQuery),
-                                        fontFamily = fontChoice.family,
-                                        fontSize = bodySp.sp,
-                                        lineHeight = (bodySp * 1.62f).sp,
-                                        color = theme.text,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
 
-                            is DocBlock.TableBlock -> {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = theme.canvasBg,
-                                    border = BorderStroke(1.dp, theme.border),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column {
-                                        block.rows.forEachIndexed { rIdx, row ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .background(if (rIdx == 0) theme.accent.copy(alpha = 0.10f) else Color.Transparent)
-                                            ) {
-                                                row.forEach { cell ->
-                                                    Text(
-                                                        text = highlightQuery(cell, searchQuery),
-                                                        fontSize = (13f * fontScale).sp,
-                                                        fontWeight = if (rIdx == 0) FontWeight.Bold else FontWeight.Normal,
-                                                        color = theme.text,
-                                                        modifier = Modifier.weight(1f).padding(10.dp)
-                                                    )
-                                                }
+                                    is DocBlock.Paragraph -> {
+                                        val bodySp = 15.5f * fontScale
+                                        Row(verticalAlignment = Alignment.Top) {
+                                            if (block.isBullet) {
+                                                Text("•  ", fontSize = bodySp.sp, fontWeight = FontWeight.Bold, color = theme.accent)
                                             }
-                                            if (rIdx < block.rows.lastIndex) HorizontalDivider(color = theme.border)
+                                            Text(
+                                                text = highlightQuery(block.text, searchQuery),
+                                                fontFamily = fontChoice.family,
+                                                fontSize = bodySp.sp,
+                                                lineHeight = (bodySp * 1.62f).sp,
+                                                color = theme.text,
+                                                modifier = Modifier.weight(1f)
+                                            )
                                         }
                                     }
+
+                                    is DocBlock.TableBlock -> {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = theme.canvasBg,
+                                            border = BorderStroke(1.dp, theme.border),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column {
+                                                block.rows.forEachIndexed { rIdx, row ->
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .background(if (rIdx == 0) theme.accent.copy(alpha = 0.10f) else Color.Transparent)
+                                                    ) {
+                                                        row.forEach { cell ->
+                                                            Text(
+                                                                text = highlightQuery(cell, searchQuery),
+                                                                fontSize = (13f * fontScale).sp,
+                                                                fontWeight = if (rIdx == 0) FontWeight.Bold else FontWeight.Normal,
+                                                                color = theme.text,
+                                                                modifier = Modifier.weight(1f).padding(10.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    if (rIdx < block.rows.lastIndex) HorizontalDivider(color = theme.border)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    DocBlock.Divider -> HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = theme.border)
                                 }
                             }
-
-                            DocBlock.Divider -> HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = theme.border)
                         }
                     }
+
+                    // Interactive Vertical Height Scrollbar
+                    VerticalLazyScrollbar(
+                        listState = listState,
+                        totalItems = content.blocks.size,
+                        accentColor = theme.accent,
+                        trackColor = theme.border,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .padding(vertical = 8.dp, horizontal = 3.dp)
+                    )
                 }
             }
 
-            // 2. EXCEL / GOOGLE SHEETS STYLE SPREADSHEET VIEWER
+            // 2. SPREADSHEET WORKBOOK VIEWER (Height + Width Scrollbars + Selectable Inspector)
             is ParsedDocumentContent.Sheets -> {
                 val activeSheet = content.sheets.getOrNull(selectedSheetIdx)
                 val sheetListState = rememberLazyListState()
+                val horizScroll = rememberScrollState()
                 val matchRowIndices = remember(activeSheet, searchQuery) {
                     if (activeSheet == null || searchQuery.isBlank()) emptyList()
                     else activeSheet.rows.mapIndexedNotNull { idx, row ->
@@ -438,7 +459,7 @@ fun UniversalDocumentViewerScreen(
                     )
                 }
 
-                // Formula / Selected Cell Inspector Bar
+                // Selectable Cell Inspector Bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -460,14 +481,15 @@ fun UniversalDocumentViewerScreen(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
-                    Text(
-                        text = selectedCellValue.ifEmpty { "Select a cell to inspect value" },
-                        fontSize = 13.sp,
-                        color = if (selectedCellValue.isEmpty()) theme.subText else theme.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    SelectionContainer(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selectedCellValue.ifEmpty { "Tap any cell to inspect or copy value" },
+                            fontSize = 13.sp,
+                            color = if (selectedCellValue.isEmpty()) theme.subText else theme.text,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 HorizontalDivider(color = theme.border)
 
@@ -477,88 +499,104 @@ fun UniversalDocumentViewerScreen(
                     }
                 } else {
                     val colCount = remember(activeSheet) { (activeSheet.rows.maxOfOrNull { it.size } ?: 1).coerceAtLeast(1) }
-                    val horizScroll = rememberScrollState()
                     val cellWidth = (128 * fontScale).dp
 
-                    LazyColumn(
-                        state = sheetListState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .horizontalScroll(horizScroll)
-                    ) {
-                        stickyHeader {
-                            Row(modifier = Modifier.background(theme.canvasBg)) {
-                                Box(
-                                    modifier = Modifier.width(46.dp).height(32.dp).border(0.5.dp, theme.border),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("", fontSize = 11.sp)
-                                }
-                                for (c in 0 until colCount) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        LazyColumn(
+                            state = sheetListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .horizontalScroll(horizScroll)
+                        ) {
+                            stickyHeader {
+                                Row(modifier = Modifier.background(theme.canvasBg)) {
                                     Box(
-                                        modifier = Modifier.width(cellWidth).height(32.dp).border(0.5.dp, theme.border),
+                                        modifier = Modifier.width(46.dp).height(32.dp).border(0.5.dp, theme.border),
+                                        contentAlignment = Alignment.Center
+                                    ) { Text("", fontSize = 11.sp) }
+                                    for (c in 0 until colCount) {
+                                        Box(
+                                            modifier = Modifier.width(cellWidth).height(32.dp).border(0.5.dp, theme.border),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(columnIndexToLetters(c), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.subText)
+                                        }
+                                    }
+                                }
+                            }
+
+                            itemsIndexed(activeSheet.rows) { rIdx, row ->
+                                val isHeaderRow = rIdx == 0
+                                Row(
+                                    modifier = Modifier.background(
+                                        if (isHeaderRow) Color(0xFF10B981).copy(alpha = 0.10f)
+                                        else if (rIdx % 2 == 1) theme.surfaceBg
+                                        else theme.canvasBg
+                                    )
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(46.dp)
+                                            .background(theme.canvasBg)
+                                            .border(0.5.dp, theme.border)
+                                            .padding(vertical = 9.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            text = columnIndexToLetters(c),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = theme.subText
-                                        )
+                                        Text("${rIdx + 1}", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.subText)
+                                    }
+                                    for (c in 0 until colCount) {
+                                        val cellVal = row.getOrElse(c) { "" }
+                                        val ref = "${columnIndexToLetters(c)}${rIdx + 1}"
+                                        val isSelected = ref == selectedCellRef
+                                        Box(
+                                            modifier = Modifier
+                                                .width(cellWidth)
+                                                .border(
+                                                    width = if (isSelected) 1.8.dp else 0.5.dp,
+                                                    color = if (isSelected) Color(0xFF10B981) else theme.border
+                                                )
+                                                .clickable {
+                                                    selectedCellRef = ref
+                                                    selectedCellValue = cellVal
+                                                }
+                                                .padding(horizontal = 9.dp, vertical = 9.dp)
+                                        ) {
+                                            Text(
+                                                text = highlightQuery(cellVal, searchQuery),
+                                                fontSize = (12.5f * fontScale).sp,
+                                                fontWeight = if (isHeaderRow) FontWeight.Bold else FontWeight.Normal,
+                                                color = theme.text,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        itemsIndexed(activeSheet.rows) { rIdx, row ->
-                            val isHeaderRow = rIdx == 0
-                            Row(
-                                modifier = Modifier.background(
-                                    if (isHeaderRow) Color(0xFF10B981).copy(alpha = 0.10f)
-                                    else if (rIdx % 2 == 1) theme.surfaceBg
-                                    else theme.canvasBg
-                                )
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(46.dp)
-                                        .background(theme.canvasBg)
-                                        .border(0.5.dp, theme.border)
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("${rIdx + 1}", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.subText)
-                                }
-                                for (c in 0 until colCount) {
-                                    val cellVal = row.getOrElse(c) { "" }
-                                    val ref = "${columnIndexToLetters(c)}${rIdx + 1}"
-                                    val isSelected = ref == selectedCellRef
-                                    Box(
-                                        modifier = Modifier
-                                            .width(cellWidth)
-                                            .border(
-                                                width = if (isSelected) 1.8.dp else 0.5.dp,
-                                                color = if (isSelected) Color(0xFF10B981) else theme.border
-                                            )
-                                            .clickable {
-                                                selectedCellRef = ref
-                                                selectedCellValue = cellVal
-                                            }
-                                            .padding(horizontal = 9.dp, vertical = 9.dp)
-                                    ) {
-                                        Text(
-                                            text = highlightQuery(cellVal, searchQuery),
-                                            fontSize = (12.5f * fontScale).sp,
-                                            fontWeight = if (isHeaderRow) FontWeight.Bold else FontWeight.Normal,
-                                            color = theme.text,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        // Vertical Height Scrollbar
+                        VerticalLazyScrollbar(
+                            listState = sheetListState,
+                            totalItems = activeSheet.rows.size + 1,
+                            accentColor = Color(0xFF10B981),
+                            trackColor = theme.border,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .padding(top = 34.dp, bottom = 14.dp, end = 3.dp)
+                        )
+
+                        // Horizontal Width Scrollbar
+                        HorizontalScrollIndicator(
+                            scrollState = horizScroll,
+                            accentColor = Color(0xFF10B981),
+                            trackColor = theme.border,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 16.dp, bottom = 4.dp)
+                        )
                     }
                 }
 
@@ -601,7 +639,7 @@ fun UniversalDocumentViewerScreen(
                 }
             }
 
-            // 3. KEYNOTE / POWERPOINT STYLE SLIDE DECK STAGE
+            // 3. PRESENTATION SLIDE DECK (Selectable Text)
             is ParsedDocumentContent.Slides -> {
                 val pagerState = rememberPagerState(pageCount = { content.slides.size })
                 Column(
@@ -630,39 +668,34 @@ fun UniversalDocumentViewerScreen(
                                         .aspectRatio(16f / 10f)
                                 ) {
                                     Column(modifier = Modifier.fillMaxSize()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(4.dp)
-                                                .background(theme.accent)
-                                        )
-                                        LazyColumn(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(20.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            item {
-                                                Text(
-                                                    text = slide.title,
-                                                    fontFamily = fontChoice.family,
-                                                    fontSize = (20f * fontScale).sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = theme.text
-                                                )
-                                                HorizontalDivider(modifier = Modifier.padding(top = 8.dp), color = theme.border)
-                                            }
-                                            itemsIndexed(slide.bullets) { _, bullet ->
-                                                Row(verticalAlignment = Alignment.Top) {
-                                                    Text("•  ", fontSize = (14.5f * fontScale).sp, fontWeight = FontWeight.Bold, color = theme.accent)
+                                        Box(modifier = Modifier.fillMaxWidth().height(4.dp).background(theme.accent))
+                                        SelectionContainer {
+                                            LazyColumn(
+                                                modifier = Modifier.fillMaxSize().padding(20.dp),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                item {
                                                     Text(
-                                                        text = bullet,
+                                                        text = slide.title,
                                                         fontFamily = fontChoice.family,
-                                                        fontSize = (14.5f * fontScale).sp,
-                                                        lineHeight = (21f * fontScale).sp,
-                                                        color = theme.text,
-                                                        modifier = Modifier.weight(1f)
+                                                        fontSize = (20f * fontScale).sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = theme.text
                                                     )
+                                                    HorizontalDivider(modifier = Modifier.padding(top = 8.dp), color = theme.border)
+                                                }
+                                                itemsIndexed(slide.bullets) { _, bullet ->
+                                                    Row(verticalAlignment = Alignment.Top) {
+                                                        Text("•  ", fontSize = (14.5f * fontScale).sp, fontWeight = FontWeight.Bold, color = theme.accent)
+                                                        Text(
+                                                            text = bullet,
+                                                            fontFamily = fontChoice.family,
+                                                            fontSize = (14.5f * fontScale).sp,
+                                                            lineHeight = (21f * fontScale).sp,
+                                                            color = theme.text,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -733,7 +766,7 @@ fun UniversalDocumentViewerScreen(
                 }
             }
 
-            // 5. VS CODE MOBILE STYLE CODE, TEXT, LOG, CONFIG & VCARD VIEWER
+            // 5. CODE, CONFIG, LOGS & TEXT VIEWER (Selectable + Height/Width Scrollbars)
             is ParsedDocumentContent.CodeOrText -> {
                 IdeCodeViewer(
                     lines = content.lines,
@@ -753,7 +786,7 @@ fun UniversalDocumentViewerScreen(
         }
     }
 
-    // ── Kindle / Google Docs Style `Aa` Display Settings Sheet ──
+    // ── Modern `Aa` Display Settings Bottom Sheet (With Sleek Modern Slider) ──
     if (showAppearanceSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -773,7 +806,6 @@ fun UniversalDocumentViewerScreen(
             ) {
                 Text("Display Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
-                // Theme Cards
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ReaderSurfaceTheme.entries.forEach { t ->
                         val selected = t == theme
@@ -795,21 +827,23 @@ fun UniversalDocumentViewerScreen(
                     }
                 }
 
-                // Font Size Slider
-                Column {
+                // Modern Minimalist Text Size Slider
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Text Size", style = MaterialTheme.typography.labelLarge, color = theme.subText)
-                        Text("${(fontScale * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = theme.accent)
+                        Text("${(fontScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = theme.accent)
                     }
-                    Slider(
+                    ModernReaderSlider(
                         value = fontScale,
                         onValueChange = { fontScale = it },
                         valueRange = 0.8f..1.6f,
-                        colors = SliderDefaults.colors(thumbColor = theme.accent, activeTrackColor = theme.accent)
+                        activeColor = theme.accent,
+                        trackColor = theme.border,
+                        thumbColor = theme.surfaceBg,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
 
-                // Font Family (for Rich Docs & Slides)
                 if (!isSheet && !isCode) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ReaderFontChoice.entries.forEach { choice ->
@@ -834,7 +868,6 @@ fun UniversalDocumentViewerScreen(
                     }
                 }
 
-                // Code / Text Editor Toggles
                 if (isCode || showHtmlSource) {
                     HorizontalDivider(color = theme.border)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -848,6 +881,259 @@ fun UniversalDocumentViewerScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * Sleek modern slider (slim 5dp pill track + crisp circular ringed thumb — replaces bulky M3 bar thumb).
+ */
+@Composable
+internal fun ModernReaderSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    activeColor: Color,
+    trackColor: Color,
+    thumbColor: Color = Color.White,
+    modifier: Modifier = Modifier
+) {
+    val curOnChange by rememberUpdatedState(onValueChange)
+    val minV = valueRange.start
+    val maxV = valueRange.endInclusive
+    val span = (maxV - minV).coerceAtLeast(0.0001f)
+    val norm = ((value - minV) / span).coerceIn(0f, 1f)
+    var isDragging by remember { mutableStateOf(false) }
+
+    Canvas(
+        modifier = modifier
+            .height(32.dp)
+            .pointerInput(minV, maxV) {
+                detectTapGestures { offset ->
+                    val frac = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    curOnChange(minV + frac * span)
+                }
+            }
+            .pointerInput(minV, maxV) {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        isDragging = true
+                        val frac = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        curOnChange(minV + frac * span)
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val frac = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        curOnChange(minV + frac * span)
+                    },
+                    onDragEnd = { isDragging = false },
+                    onDragCancel = { isDragging = false }
+                )
+            }
+    ) {
+        val pad = 11.dp.toPx()
+        val trackW = (size.width - pad * 2).coerceAtLeast(1f)
+        val cy = size.height / 2f
+        val trackH = 5.dp.toPx()
+
+        drawLine(trackColor, Offset(pad, cy), Offset(pad + trackW, cy), strokeWidth = trackH, cap = StrokeCap.Round)
+        drawLine(activeColor, Offset(pad, cy), Offset(pad + trackW * norm, cy), strokeWidth = trackH, cap = StrokeCap.Round)
+
+        val thumbX = pad + trackW * norm
+        val haloR = if (isDragging) 14.dp.toPx() else 10.dp.toPx()
+        drawCircle(activeColor.copy(alpha = if (isDragging) 0.22f else 0.14f), radius = haloR, center = Offset(thumbX, cy))
+        drawCircle(activeColor, radius = 9.dp.toPx(), center = Offset(thumbX, cy))
+        drawCircle(thumbColor, radius = 6.dp.toPx(), center = Offset(thumbX, cy))
+    }
+}
+
+/**
+ * Enterprise auto-hiding fast-scroller (Google Docs / Kindle style):
+ * Completely invisible when idle; fades in smoothly while scrolling or dragging the edge,
+ * displaying a sleek pill thumb + live percentage readout bubble while dragged.
+ */
+@Composable
+private fun VerticalLazyScrollbar(
+    listState: LazyListState,
+    totalItems: Int,
+    accentColor: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier
+) {
+    if (totalItems <= 1) return
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    var isDragging by remember { mutableStateOf(false) }
+    var isVisible by remember { mutableStateOf(false) }
+
+    val scrollInfo by remember(listState, totalItems) {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            val visibleCount = layout.visibleItemsInfo.size.coerceAtLeast(1)
+            val canScroll = listState.canScrollForward || listState.canScrollBackward
+            val maxFirst = (totalItems - visibleCount).coerceAtLeast(1)
+            val progress = (listState.firstVisibleItemIndex.toFloat() / maxFirst.toFloat()).coerceIn(0f, 1f)
+            Triple(canScroll, progress, listState.isScrollInProgress)
+        }
+    }
+
+    val (canScroll, progress, isScrolling) = scrollInfo
+    if (!canScroll) return
+
+    LaunchedEffect(isScrolling, isDragging) {
+        if (isScrolling || isDragging) {
+            isVisible = true
+        } else {
+            kotlinx.coroutines.delay(1100)
+            isVisible = false
+        }
+    }
+
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isVisible) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = if (isVisible) 140 else 320),
+        label = "scrollbarAlpha"
+    )
+
+    if (alpha <= 0.01f && !isDragging) return
+
+    BoxWithConstraints(
+        modifier = modifier
+            .width(72.dp)
+            .pointerInput(totalItems) {
+                detectVerticalDragGestures(
+                    onDragStart = { offset ->
+                        isDragging = true
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val frac = (offset.y / h).coerceIn(0f, 1f)
+                        val target = (frac * (totalItems - 1)).roundToInt().coerceIn(0, totalItems - 1)
+                        scope.launch { listState.scrollToItem(target) }
+                    },
+                    onDragEnd = { isDragging = false },
+                    onDragCancel = { isDragging = false },
+                    onVerticalDrag = { change, _ ->
+                        change.consume()
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val frac = (change.position.y / h).coerceIn(0f, 1f)
+                        val target = (frac * (totalItems - 1)).roundToInt().coerceIn(0, totalItems - 1)
+                        scope.launch { listState.scrollToItem(target) }
+                    }
+                )
+            }
+    ) {
+        val trackH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val thumbH = with(density) { 42.dp.toPx() }
+        val maxOffset = (trackH - thumbH).coerceAtLeast(0f)
+        val offsetY = (maxOffset * progress).roundToInt()
+        val pct = (progress * 100).roundToInt()
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset { IntOffset(0, offsetY) }
+                .graphicsLayer { this.alpha = alpha },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (isDragging) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xE6181B24),
+                    shadowElevation = 6.dp
+                ) {
+                    Text(
+                        text = "$pct%",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = if (isDragging) accentColor else Color(0x99374151),
+                shadowElevation = if (isDragging) 4.dp else 1.dp,
+                modifier = Modifier
+                    .width(if (isDragging) 6.dp else 4.dp)
+                    .height(42.dp)
+            ) {}
+        }
+    }
+}
+
+/**
+ * Auto-hiding bottom horizontal scroll capsule for wide spreadsheets & unwrapped code.
+ */
+@Composable
+private fun HorizontalScrollIndicator(
+    scrollState: ScrollState,
+    accentColor: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier
+) {
+    if (scrollState.maxValue <= 0) return
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    var isDragging by remember { mutableStateOf(false) }
+    var isVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(scrollState.isScrollInProgress, isDragging) {
+        if (scrollState.isScrollInProgress || isDragging) {
+            isVisible = true
+        } else {
+            kotlinx.coroutines.delay(1100)
+            isVisible = false
+        }
+    }
+
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isVisible) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = if (isVisible) 140 else 320),
+        label = "hScrollAlpha"
+    )
+
+    if (alpha <= 0.01f && !isDragging) return
+
+    BoxWithConstraints(
+        modifier = modifier
+            .height(16.dp)
+            .pointerInput(scrollState.maxValue) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        isDragging = true
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val frac = (offset.x / w).coerceIn(0f, 1f)
+                        scope.launch { scrollState.scrollTo((frac * scrollState.maxValue).roundToInt()) }
+                    },
+                    onDragEnd = { isDragging = false },
+                    onDragCancel = { isDragging = false },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val frac = (change.position.x / w).coerceIn(0f, 1f)
+                        scope.launch { scrollState.scrollTo((frac * scrollState.maxValue).roundToInt()) }
+                    }
+                )
+            }
+    ) {
+        val trackW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val totalContentW = trackW + scrollState.maxValue
+        val thumbFraction = (trackW / totalContentW).coerceIn(0.14f, 0.65f)
+        val thumbW = (trackW * thumbFraction).coerceAtLeast(with(density) { 44.dp.toPx() })
+        val progress = (scrollState.value.toFloat() / scrollState.maxValue.toFloat()).coerceIn(0f, 1f)
+        val offsetX = ((trackW - thumbW).coerceAtLeast(0f) * progress).roundToInt()
+
+        Surface(
+            shape = CircleShape,
+            color = if (isDragging) accentColor else Color(0x99374151),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset { IntOffset(offsetX, 0) }
+                .graphicsLayer { this.alpha = alpha }
+                .width(with(density) { thumbW.toDp() })
+                .height(if (isDragging) 6.dp else 4.dp)
+        ) {}
     }
 }
 
@@ -902,42 +1188,69 @@ private fun IdeCodeViewer(
             )
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (!wordWrap) Modifier.horizontalScroll(horizScroll) else Modifier),
-            contentPadding = PaddingValues(vertical = 10.dp)
-        ) {
-            itemsIndexed(lines) { idx, line ->
-                val isCurrentMatchLine = matchLineIndices.getOrNull(activeMatchIdx) == idx
-                Row(
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            SelectionContainer {
+                LazyColumn(
+                    state = listState,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .background(if (isCurrentMatchLine) theme.accent.copy(alpha = 0.14f) else Color.Transparent)
-                        .padding(horizontal = 10.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.Top
+                        .fillMaxSize()
+                        .then(if (!wordWrap) Modifier.horizontalScroll(horizScroll) else Modifier),
+                    contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp, end = 16.dp)
                 ) {
-                    if (showLineNumbers) {
-                        Text(
-                            text = "${idx + 1}",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = (11f * fontScale).sp,
-                            color = theme.subText.copy(alpha = 0.55f),
-                            modifier = Modifier.width(44.dp)
-                        )
+                    itemsIndexed(lines) { idx, line ->
+                        val isCurrentMatchLine = matchLineIndices.getOrNull(activeMatchIdx) == idx
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isCurrentMatchLine) theme.accent.copy(alpha = 0.14f) else Color.Transparent)
+                                .padding(horizontal = 10.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            if (showLineNumbers) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = (11f * fontScale).sp,
+                                    color = theme.subText.copy(alpha = 0.55f),
+                                    modifier = Modifier.width(44.dp)
+                                )
+                            }
+                            Text(
+                                text = if (isCode) highlightCodeLine(line, searchQuery, theme) else highlightQuery(line, searchQuery),
+                                fontFamily = if (isCode) FontFamily.Monospace else FontFamily.SansSerif,
+                                fontSize = fontSizeSp.sp,
+                                lineHeight = (fontSizeSp * 1.48f).sp,
+                                color = theme.text,
+                                softWrap = wordWrap,
+                                maxLines = if (wordWrap) Int.MAX_VALUE else 1,
+                                modifier = if (wordWrap) Modifier.weight(1f) else Modifier
+                            )
+                        }
                     }
-                    Text(
-                        text = if (isCode) highlightCodeLine(line, searchQuery, theme) else highlightQuery(line, searchQuery),
-                        fontFamily = if (isCode) FontFamily.Monospace else FontFamily.SansSerif,
-                        fontSize = fontSizeSp.sp,
-                        lineHeight = (fontSizeSp * 1.48f).sp,
-                        color = theme.text,
-                        softWrap = wordWrap,
-                        maxLines = if (wordWrap) Int.MAX_VALUE else 1,
-                        modifier = if (wordWrap) Modifier.weight(1f) else Modifier
-                    )
                 }
+            }
+
+            VerticalLazyScrollbar(
+                listState = listState,
+                totalItems = lines.size,
+                accentColor = theme.accent,
+                trackColor = theme.border,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .padding(vertical = 8.dp, horizontal = 3.dp)
+            )
+
+            if (!wordWrap) {
+                HorizontalScrollIndicator(
+                    scrollState = horizScroll,
+                    accentColor = theme.accent,
+                    trackColor = theme.border,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 16.dp, bottom = 4.dp)
+                )
             }
         }
     }
@@ -1050,21 +1363,16 @@ private fun columnIndexToLetters(index: Int): String {
     return sb.reverse().toString()
 }
 
-private fun extractCopyableText(parsed: ParsedDocumentContent?, sheetIdx: Int): String = when (parsed) {
-    is ParsedDocumentContent.CodeOrText -> parsed.lines.joinToString("\n")
-    is ParsedDocumentContent.WebPage -> parsed.rawSourceLines.joinToString("\n")
-    is ParsedDocumentContent.Sheets -> parsed.sheets.getOrNull(sheetIdx)?.rows
-        ?.joinToString("\n") { it.joinToString("\t") }.orEmpty()
-    is ParsedDocumentContent.RichDoc -> parsed.blocks.joinToString("\n\n") { blk ->
-        when (blk) {
-            is DocBlock.Heading -> blk.text
-            is DocBlock.Paragraph -> blk.text
-            is DocBlock.TableBlock -> blk.rows.joinToString("\n") { it.joinToString("\t") }
-            DocBlock.Divider -> "---"
+private fun shareDocumentFile(context: Context, file: File) {
+    try {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = FileUtils.getMimeType(file)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        context.startActivity(Intent.createChooser(intent, "Share ${file.name}"))
+    } catch (_: Exception) {
+        Toast.makeText(context, "Unable to share file", Toast.LENGTH_SHORT).show()
     }
-    is ParsedDocumentContent.Slides -> parsed.slides.joinToString("\n\n") { s ->
-        "Slide ${s.index}: ${s.title}\n" + s.bullets.joinToString("\n") { "• $it" }
-    }
-    else -> ""
 }
