@@ -2,6 +2,7 @@ package com.chiezy.filemanager.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -186,16 +187,25 @@ fun ImageReorderPage(
                     itemsIndexed(listItems, key = { _, item -> item.id }) { index, item ->
                         val isDragging = index == draggedIndex
 
-                        val itemScale = remember { Animatable(1f) }
-                        LaunchedEffect(isDragging) {
-                            itemScale.animateTo(
-                                targetValue = if (isDragging) 1.05f else 1f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                )
-                            )
-                        }
+                        val cellWidthPx = with(LocalDensity.current) { 150.dp.toPx() }
+                        val cellHeightPx = with(LocalDensity.current) { 190.dp.toPx() }
+
+                        val hoverTargetIndex = if (draggedIndex != -1) {
+                            val colShift = (dragAccumulatedX / cellWidthPx).roundToInt()
+                            val rowShift = (dragAccumulatedY / cellHeightPx).roundToInt()
+                            (draggedIndex + (rowShift * 2 + colShift)).coerceIn(0, listItems.lastIndex)
+                        } else -1
+
+                        val isHoverTarget = draggedIndex != -1 && index == hoverTargetIndex && !isDragging
+
+                        val itemScale by animateFloatAsState(
+                            targetValue = if (isDragging) 1.08f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "reorderScale"
+                        )
 
                         Card(
                             modifier = Modifier
@@ -209,16 +219,20 @@ fun ImageReorderPage(
                                     }
                                 }
                                 .graphicsLayer {
-                                    scaleX = itemScale.value
-                                    scaleY = itemScale.value
+                                    scaleX = itemScale
+                                    scaleY = itemScale
                                 }
                                 .shadow(
                                     elevation = if (isDragging) 12.dp else 2.dp,
                                     shape = RoundedCornerShape(16.dp)
                                 )
                                 .border(
-                                    width = if (isDragging) 2.5.dp else 1.dp,
-                                    color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                    width = if (isDragging) 2.5.dp else if (isHoverTarget) 2.dp else 1.dp,
+                                    color = when {
+                                        isDragging -> MaterialTheme.colorScheme.primary
+                                        isHoverTarget -> MaterialTheme.colorScheme.secondary
+                                        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    },
                                     shape = RoundedCornerShape(16.dp)
                                 )
                                 .pointerInput(index, listItems.size) {
@@ -229,6 +243,15 @@ fun ImageReorderPage(
                                             dragAccumulatedY = 0f
                                         },
                                         onDragEnd = {
+                                            if (draggedIndex != -1) {
+                                                val colShift = (dragAccumulatedX / cellWidthPx).roundToInt()
+                                                val rowShift = (dragAccumulatedY / cellHeightPx).roundToInt()
+                                                val target = (draggedIndex + (rowShift * 2 + colShift)).coerceIn(0, listItems.lastIndex)
+                                                if (target != draggedIndex) {
+                                                    val moved = listItems.removeAt(draggedIndex)
+                                                    listItems.add(target, moved)
+                                                }
+                                            }
                                             draggedIndex = -1
                                             dragAccumulatedX = 0f
                                             dragAccumulatedY = 0f
@@ -242,42 +265,16 @@ fun ImageReorderPage(
                                             change.consume()
                                             dragAccumulatedX += dragAmount.x
                                             dragAccumulatedY += dragAmount.y
-
-                                            // Determine target swap index based on drag direction in 2-column layout
-                                            val currentIdx = draggedIndex
-                                            if (currentIdx in 0 until listItems.size) {
-                                                val thresholdX = 110f
-                                                val thresholdY = 140f
-
-                                                var swapTarget = -1
-                                                // Horizontal swap (adjacent column)
-                                                if (dragAccumulatedX > thresholdX && currentIdx % 2 == 0 && currentIdx + 1 < listItems.size) {
-                                                    swapTarget = currentIdx + 1
-                                                } else if (dragAccumulatedX < -thresholdX && currentIdx % 2 == 1 && currentIdx - 1 >= 0) {
-                                                    swapTarget = currentIdx - 1
-                                                }
-                                                // Vertical swap (adjacent row)
-                                                else if (dragAccumulatedY > thresholdY && currentIdx + 2 < listItems.size) {
-                                                    swapTarget = currentIdx + 2
-                                                } else if (dragAccumulatedY < -thresholdY && currentIdx - 2 >= 0) {
-                                                    swapTarget = currentIdx - 2
-                                                }
-
-                                                if (swapTarget != -1 && swapTarget in 0 until listItems.size) {
-                                                    val temp = listItems[currentIdx]
-                                                    listItems[currentIdx] = listItems[swapTarget]
-                                                    listItems[swapTarget] = temp
-                                                    draggedIndex = swapTarget
-                                                    dragAccumulatedX = 0f
-                                                    dragAccumulatedY = 0f
-                                                }
-                                            }
                                         }
                                     )
                                 },
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                containerColor = when {
+                                    isDragging -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                                    isHoverTarget -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                }
                             )
                         ) {
                             Box(
