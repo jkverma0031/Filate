@@ -467,15 +467,6 @@ fun HomeScreen(
                             )
                         }
 
-                        // Filate Share Shortcut Action
-                        IconButton(onClick = onNavigateToLocalTransfer) {
-                            Icon(
-                                imageVector = Icons.Rounded.SwapHoriz,
-                                contentDescription = "Filate Share",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
                         // Settings Action
                         IconButton(onClick = onNavigateToSettings) {
                             Icon(

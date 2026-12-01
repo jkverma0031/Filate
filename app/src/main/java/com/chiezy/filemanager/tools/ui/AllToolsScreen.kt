@@ -30,14 +30,30 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.BrandingWatermark
 import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MergeType
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -209,7 +225,7 @@ fun AllToolsScreen(
                             ToolGridCard(
                                 tool = tool,
                                 accent = categoryColor(category),
-                                icon = categoryIcon(category),
+                                icon = toolIcon(tool),
                                 isUnlocked = isUnlocked,
                                 isOwnedPermanently = isOwned,
                                 isProActive = subscriptionState.isProActive,
@@ -262,7 +278,7 @@ fun AllToolsScreen(
                             ToolDirectoryCard(
                                 tool = tool,
                                 accent = categoryColor(category),
-                                icon = categoryIcon(category),
+                                icon = toolIcon(tool),
                                 isUnlocked = isUnlocked,
                                 isOwnedPermanently = isOwned,
                                 isProActive = subscriptionState.isProActive,
@@ -298,6 +314,25 @@ fun AllToolsScreen(
             onDismiss = { lockedToolForSheet = null }
         )
     }
+}
+
+private fun toolIcon(tool: AppTool): ImageVector = when (tool) {
+    AppTool.IMAGE_COMPRESS -> Icons.Rounded.PhotoSizeSelectLarge
+    AppTool.IMAGE_FORMAT_CONVERTER -> Icons.Rounded.Transform
+    AppTool.IMAGE_WATERMARK -> Icons.AutoMirrored.Rounded.BrandingWatermark
+    AppTool.WORD_TO_PDF -> Icons.Rounded.Article
+    AppTool.DOCX_TO_PDF -> Icons.Rounded.Description
+    AppTool.PPT_TO_PDF -> Icons.Rounded.Slideshow
+    AppTool.PDF_MERGE -> Icons.Rounded.MergeType
+    AppTool.PDF_COMPRESSOR -> Icons.Rounded.FolderZip
+    AppTool.PDF_EDITOR -> Icons.Rounded.EditNote
+    AppTool.PDF_TO_IMAGES -> Icons.Rounded.PhotoLibrary
+    AppTool.PDF_WATERMARK -> Icons.Rounded.Security
+    AppTool.VIDEO_TO_MP3 -> Icons.Rounded.AudioFile
+    AppTool.BATCH_RENAMER -> Icons.Rounded.DriveFileRenameOutline
+    AppTool.SECURE_SHREDDER -> Icons.Rounded.DeleteForever
+    AppTool.LOCAL_TRANSFER -> Icons.Rounded.SwapHoriz
+    AppTool.QR_SCANNER -> Icons.Rounded.QrCodeScanner
 }
 
 @Composable
