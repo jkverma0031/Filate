@@ -66,11 +66,11 @@ import com.chiezy.filemanager.util.FormatUtils
 import java.io.File
 
 /**
- * Tool Workspace Theme Colors. Allows theme background ornaments to show through translucent canvas.
+ * Tool Workspace Theme Colors. Sets 40% transparent canvas background (0.60f alpha) so theme wallpaper shows through.
  */
 object ToolStudioColors {
     val canvasBg: Color
-        @Composable get() = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+        @Composable get() = MaterialTheme.colorScheme.surface.copy(alpha = 0.60f)
 
     val surfaceContainer: Color
         @Composable get() = MaterialTheme.colorScheme.surfaceContainer
@@ -153,7 +153,7 @@ fun ToolWorkspaceShell(
         },
         bottomBar = {
             Surface(
-                color = canvasColor,
+                color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 8.dp,
                 modifier = Modifier
                     .fillMaxWidth()
