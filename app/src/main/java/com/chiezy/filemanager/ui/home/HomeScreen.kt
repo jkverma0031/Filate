@@ -384,6 +384,18 @@ fun HomeScreen(
         }
     }
 
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        viewModel.loadData()
+    }
+
+    val manageAllFilesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.loadData()
+    }
+
     fun launchScanPdf() {
         if (!PermissionUtils.hasCameraPermission(context)) {
             cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA)
@@ -394,6 +406,13 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) {
         viewModel.loadData()
+        if (!PermissionUtils.hasStoragePermission(context)) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                manageAllFilesLauncher.launch(PermissionUtils.createManageAllFilesIntent(context))
+            } else {
+                storagePermissionLauncher.launch(PermissionUtils.legacyStoragePermissions)
+            }
+        }
     }
 
     LaunchedEffect(pendingToolId) {

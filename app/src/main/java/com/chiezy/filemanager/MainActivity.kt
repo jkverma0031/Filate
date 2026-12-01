@@ -68,9 +68,7 @@ class MainActivity : FragmentActivity() {
                 syncSystemNightMode(applicationContext, themeConfig.themeMode)
             }
 
-            val hasPermission = PermissionUtils.hasStoragePermission(applicationContext)
-
-            val startDestination: Any = if (!hasPermission) PermissionGateRoute else HomeRoute
+            val startDestination: Any = HomeRoute
             val navController = rememberNavController()
 
             val navBackStackEntry by navController.currentBackStackEntryAsState()
