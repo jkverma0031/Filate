@@ -146,12 +146,12 @@ fun ToolExecutionOptionsDialog(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isAdLoading) "Loading Ad..." else "Watch a Short Ad (Free)",
+                            text = if (isAdLoading) "Loading Ad..." else "Watch Rewarded Video Ad (Free)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Watch a short ad to run this tool for free right now",
+                            text = "Watch a full rewarded video ad to run this Pro tool export for free",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
