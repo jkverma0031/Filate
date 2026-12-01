@@ -1326,9 +1326,14 @@ fun PdfToImagesScreen(onNavigateBack: () -> Unit) {
             item {
                 Button(
                     onClick = {
-                        val uri = sourceUri ?: return@Button
+                        if (sourceUri == null) {
+                            Toast.makeText(context, "Please select a PDF document first", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val uri = sourceUri!!
                         val dir = outputDir.apply { if (!exists()) mkdirs() }
                         val prefix = sourceName.substringBeforeLast(".")
+                        val pdfFolder = File(dir, prefix).apply { if (!exists()) mkdirs() }
                         cancelFlag.set(false)
                         isProcessing = true
                         exportedImages.clear()
@@ -1347,7 +1352,7 @@ fun PdfToImagesScreen(onNavigateBack: () -> Unit) {
                                                     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                                                     bmp.eraseColor(android.graphics.Color.WHITE)
                                                     page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                                    val outFile = FileUtils.getNonConflictingFile(dir, "${prefix}_page_${i + 1}.${imageFormat.lowercase()}")
+                                                    val outFile = FileUtils.getNonConflictingFile(pdfFolder, "${prefix}_page_${i + 1}.${imageFormat.lowercase()}")
                                                     FileOutputStream(outFile).use { fos ->
                                                         bmp.compress(if (imageFormat == "PNG") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 94, fos)
                                                     }
@@ -1366,7 +1371,7 @@ fun PdfToImagesScreen(onNavigateBack: () -> Unit) {
                             }
                         }
                     },
-                    enabled = sourceUri != null && !isProcessing,
+                    enabled = !isProcessing,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),
@@ -1394,7 +1399,7 @@ fun PdfWatermarkScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> Unit) 
 
     var sourceUri by remember { mutableStateOf<Uri?>(null) }
     var sourceName by remember { mutableStateOf("") }
-    var watermarkText by remember { mutableStateOf("CONFIDENTIAL") }
+    var watermarkText by remember { mutableStateOf("Filate") }
     var selectedColor by remember { mutableStateOf(Color(0xFFEF4444)) }
     var opacity by remember { mutableFloatStateOf(0.28f) }
     var outputDir by remember {
@@ -1500,7 +1505,15 @@ fun PdfWatermarkScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> Unit) 
             item {
                 Button(
                     onClick = {
-                        val uri = sourceUri ?: return@Button
+                        if (sourceUri == null) {
+                            Toast.makeText(context, "Please select a PDF document first", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        if (watermarkText.isBlank()) {
+                            Toast.makeText(context, "Please enter watermark text", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val uri = sourceUri!!
                         val dir = outputDir.apply { if (!exists()) mkdirs() }
                         val outFile = File(dir, "${sourceName.substringBeforeLast(".")}_watermarked.pdf")
                         cancelFlag.set(false)

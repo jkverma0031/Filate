@@ -361,11 +361,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     zipArchiveInfo = null
                 )
                 refreshCategory(activeCategory, _uiState.value.categoryFolderName)
+                true
             } else {
-                val parent = _uiState.value.zipFile?.parent ?: Environment.getExternalStorageDirectory().absolutePath
-                loadDirectory(parent)
+                _uiState.value = _uiState.value.copy(
+                    isZipMode = false,
+                    zipFile = null,
+                    zipVirtualPath = "",
+                    zipEntries = emptyList(),
+                    zipArchiveInfo = null
+                )
+                false
             }
-            true
         } else {
             val parentVirtual = currentVirtual.substringBeforeLast('/', "")
             openZipArchive(_uiState.value.zipFile!!, parentVirtual)

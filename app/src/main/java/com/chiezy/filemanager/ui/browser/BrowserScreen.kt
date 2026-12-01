@@ -1356,7 +1356,9 @@ fun BrowserScreen(
                             destinationDir = targetDir,
                             password = pwd,
                             onExtracted = { extractedDir ->
-                                extractedSuccessDir = extractedDir
+                                showExtractZipDialog = false
+                                viewModel.loadDirectory(extractedDir.absolutePath)
+                                Toast.makeText(context, "Extracted to ${extractedDir.name}", Toast.LENGTH_LONG).show()
                             }
                         )
                     },
