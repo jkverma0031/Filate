@@ -47,6 +47,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chiezy.filemanager.data.datastore.ThemePreferences
+import com.chiezy.filemanager.data.model.SubscriptionState
+import com.chiezy.filemanager.ui.components.ToolExecutionOptionsDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Info
@@ -216,6 +220,59 @@ fun ImageConverterScreen(onNavigateBack: () -> Unit) {
     var activeJob by remember { mutableStateOf<Job?>(null) }
     val cancelFlag = remember { AtomicBoolean(false) }
 
+    val prefs = remember { ThemePreferences.getInstance(context) }
+    val subscriptionState by prefs.subscriptionStateFlow.collectAsStateWithLifecycle(initialValue = SubscriptionState())
+    var isTaskUnlockedByAd by remember { mutableStateOf(false) }
+    var showExecutionOptionsSheet by remember { mutableStateOf(false) }
+
+    fun performConvert() {
+        cancelFlag.set(false)
+        isProcessing = true
+        savedFiles.clear()
+        val snapshot = stagedImages.toList()
+        activeJob = scope.launch {
+            val dir = outputDir.apply { if (!exists()) mkdirs() }
+            val created = mutableListOf<File>()
+            try {
+                withContext(Dispatchers.IO) {
+                    snapshot.forEachIndexed { idx, item ->
+                        if (cancelFlag.get()) return@withContext
+                        val bmp = ImageEditEngine.loadOrientedBitmap(item.cacheFile.absolutePath, 4096)
+                        if (bmp != null) {
+                            val ext = targetFormat.lowercase()
+                            val base = item.name.substringBeforeLast(".")
+                            val outFile = File(dir, "${base}_converted.$ext")
+                            java.io.FileOutputStream(outFile).use { fos ->
+                                val fmt = when (targetFormat) {
+                                    "PNG" -> Bitmap.CompressFormat.PNG
+                                    "WEBP" -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+                                    else -> Bitmap.CompressFormat.JPEG
+                                }
+                                val q = if (targetFormat == "PNG") 100 else quality.roundToInt().coerceIn(10, 100)
+                                bmp.compress(fmt, q, fos)
+                            }
+                            bmp.recycle()
+                            MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
+                            created.add(outFile)
+                        }
+                        withContext(Dispatchers.Main) {
+                            progress = ((idx + 1).toFloat() / snapshot.size.toFloat()).coerceIn(0f, 1f)
+                        }
+                    }
+                }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    isProcessing = false
+                    if (!cancelFlag.get() && created.isNotEmpty()) {
+                        isTaskUnlockedByAd = false
+                        savedFiles.addAll(created)
+                        Toast.makeText(context, "Successfully converted ${created.size} photo(s)", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) {
             savedFiles.clear()
@@ -325,50 +382,12 @@ fun ImageConverterScreen(onNavigateBack: () -> Unit) {
                             Toast.makeText(context, "Please select image(s) to convert first", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
-                        cancelFlag.set(false)
-                        isProcessing = true
-                        savedFiles.clear()
-                        val snapshot = stagedImages.toList()
-                        activeJob = scope.launch {
-                            val dir = outputDir.apply { if (!exists()) mkdirs() }
-                            val created = mutableListOf<File>()
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    snapshot.forEachIndexed { idx, item ->
-                                        if (cancelFlag.get()) return@withContext
-                                        val bmp = ImageEditEngine.loadOrientedBitmap(item.cacheFile.absolutePath, 4096)
-                                        if (bmp != null) {
-                                            val name = File(item.name).nameWithoutExtension
-                                            val ext = targetFormat.lowercase()
-                                            val outFile = FileUtils.getNonConflictingFile(dir, "${name}_converted.$ext")
-                                            val fmt = when (targetFormat) {
-                                                "PNG" -> Bitmap.CompressFormat.PNG
-                                                "WEBP" -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                                                    Bitmap.CompressFormat.WEBP_LOSSY
-                                                } else {
-                                                    @Suppress("DEPRECATION")
-                                                    Bitmap.CompressFormat.WEBP
-                                                }
-                                                else -> Bitmap.CompressFormat.JPEG
-                                            }
-                                            FileOutputStream(outFile).use { fos ->
-                                                bmp.compress(fmt, quality.roundToInt(), fos)
-                                            }
-                                            bmp.recycle()
-                                            MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
-                                            created.add(outFile)
-                                        }
-                                        withContext(Dispatchers.Main) {
-                                            progress = (idx + 1f) / snapshot.size
-                                        }
-                                    }
-                                }
-                                savedFiles.addAll(created)
-                                Toast.makeText(context, "Converted ${created.size} image(s)", Toast.LENGTH_LONG).show()
-                            } finally {
-                                isProcessing = false
-                            }
+                        val isUnlocked = subscriptionState.isToolUnlocked(AppTool.IMAGE_FORMAT_CONVERTER) || isTaskUnlockedByAd
+                        if (!isUnlocked) {
+                            showExecutionOptionsSheet = true
+                            return@Button
                         }
+                        performConvert()
                     },
                     enabled = !isProcessing,
                     modifier = Modifier
@@ -386,6 +405,18 @@ fun ImageConverterScreen(onNavigateBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (showExecutionOptionsSheet) {
+        ToolExecutionOptionsDialog(
+            tool = AppTool.IMAGE_FORMAT_CONVERTER,
+            onWatchAdToExecute = {
+                isTaskUnlockedByAd = true
+                performConvert()
+            },
+            onGoPro = {},
+            onDismiss = { showExecutionOptionsSheet = false }
+        )
     }
 }
 
@@ -410,6 +441,11 @@ fun ImageWatermarkScreen(onNavigateBack: () -> Unit) {
     var isProcessing by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
 
+    val prefs = remember { ThemePreferences.getInstance(context) }
+    val subscriptionState by prefs.subscriptionStateFlow.collectAsStateWithLifecycle(initialValue = SubscriptionState())
+    var isTaskUnlockedByAd by remember { mutableStateOf(false) }
+    var showExecutionOptionsSheet by remember { mutableStateOf(false) }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) {
             savedFiles.clear()
@@ -427,6 +463,75 @@ fun ImageWatermarkScreen(onNavigateBack: () -> Unit) {
             onDismiss = { showFolderPicker = false },
             onFolderSelected = { outputDir = it; showFolderPicker = false }
         )
+    }
+
+    fun performWatermark() {
+        isProcessing = true
+        savedFiles.clear()
+        val snapshot = stagedImages.toList()
+        scope.launch {
+            val dir = outputDir.apply { if (!exists()) mkdirs() }
+            val created = mutableListOf<File>()
+            withContext(Dispatchers.IO) {
+                snapshot.forEachIndexed { idx, item ->
+                    val src = ImageEditEngine.loadOrientedBitmap(item.cacheFile.absolutePath, 4096)
+                    if (src != null) {
+                        val mutable = src.copy(Bitmap.Config.ARGB_8888, true)
+                        src.recycle()
+                        val canvas = Canvas(mutable)
+                        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = selectedColor.toArgb()
+                            alpha = (opacity * 255).roundToInt().coerceIn(20, 255)
+                            textSize = (mutable.width.coerceAtLeast(mutable.height) * 0.045f).coerceAtLeast(28f)
+                            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                            setShadowLayer(4f, 2f, 2f, android.graphics.Color.argb(120, 0, 0, 0))
+                        }
+                        when (positionMode) {
+                            "Bottom Right" -> {
+                                val w = paint.measureText(watermarkText)
+                                canvas.drawText(watermarkText, mutable.width - w - 40f, mutable.height - 44f, paint)
+                            }
+                            "Center Diagonal" -> {
+                                canvas.save()
+                                canvas.rotate(-30f, mutable.width / 2f, mutable.height / 2f)
+                                val w = paint.measureText(watermarkText)
+                                canvas.drawText(watermarkText, (mutable.width - w) / 2f, mutable.height / 2f, paint)
+                                canvas.restore()
+                            }
+                            else -> {
+                                canvas.save()
+                                canvas.rotate(-28f, mutable.width / 2f, mutable.height / 2f)
+                                val stepX = (paint.measureText(watermarkText) + 120f).coerceAtLeast(240f)
+                                val stepY = paint.textSize * 4f
+                                var y = -mutable.height.toFloat()
+                                while (y < mutable.height * 2f) {
+                                    var x = -mutable.width.toFloat()
+                                    while (x < mutable.width * 2f) {
+                                        canvas.drawText(watermarkText, x, y, paint)
+                                        x += stepX
+                                    }
+                                    y += stepY
+                                }
+                                canvas.restore()
+                            }
+                        }
+                        val name = File(item.name).nameWithoutExtension
+                        val outFile = FileUtils.getNonConflictingFile(dir, "${name}_watermarked.jpg")
+                        FileOutputStream(outFile).use { fos -> mutable.compress(Bitmap.CompressFormat.JPEG, 92, fos) }
+                        mutable.recycle()
+                        MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
+                        created.add(outFile)
+                    }
+                    withContext(Dispatchers.Main) { progress = (idx + 1f) / snapshot.size }
+                }
+            }
+            savedFiles.addAll(created)
+            isProcessing = false
+            if (created.isNotEmpty()) {
+                isTaskUnlockedByAd = false
+                Toast.makeText(context, "Watermarked ${created.size} image(s)", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     Scaffold(
@@ -521,69 +626,16 @@ fun ImageWatermarkScreen(onNavigateBack: () -> Unit) {
             item {
                 Button(
                     onClick = {
-                        isProcessing = true
-                        savedFiles.clear()
-                        val snapshot = stagedImages.toList()
-                        scope.launch {
-                            val dir = outputDir.apply { if (!exists()) mkdirs() }
-                            val created = mutableListOf<File>()
-                            withContext(Dispatchers.IO) {
-                                snapshot.forEachIndexed { idx, item ->
-                                    val src = ImageEditEngine.loadOrientedBitmap(item.cacheFile.absolutePath, 4096)
-                                    if (src != null) {
-                                        val mutable = src.copy(Bitmap.Config.ARGB_8888, true)
-                                        src.recycle()
-                                        val canvas = Canvas(mutable)
-                                        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                            color = selectedColor.toArgb()
-                                            alpha = (opacity * 255).roundToInt().coerceIn(20, 255)
-                                            textSize = (mutable.width.coerceAtLeast(mutable.height) * 0.045f).coerceAtLeast(28f)
-                                            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                                            setShadowLayer(4f, 2f, 2f, android.graphics.Color.argb(120, 0, 0, 0))
-                                        }
-                                        when (positionMode) {
-                                            "Bottom Right" -> {
-                                                val w = paint.measureText(watermarkText)
-                                                canvas.drawText(watermarkText, mutable.width - w - 40f, mutable.height - 44f, paint)
-                                            }
-                                            "Center Diagonal" -> {
-                                                canvas.save()
-                                                canvas.rotate(-30f, mutable.width / 2f, mutable.height / 2f)
-                                                val w = paint.measureText(watermarkText)
-                                                canvas.drawText(watermarkText, (mutable.width - w) / 2f, mutable.height / 2f, paint)
-                                                canvas.restore()
-                                            }
-                                            else -> {
-                                                canvas.save()
-                                                canvas.rotate(-28f, mutable.width / 2f, mutable.height / 2f)
-                                                val stepX = (paint.measureText(watermarkText) + 120f).coerceAtLeast(240f)
-                                                val stepY = paint.textSize * 4f
-                                                var y = -mutable.height.toFloat()
-                                                while (y < mutable.height * 2f) {
-                                                    var x = -mutable.width.toFloat()
-                                                    while (x < mutable.width * 2f) {
-                                                        canvas.drawText(watermarkText, x, y, paint)
-                                                        x += stepX
-                                                    }
-                                                    y += stepY
-                                                }
-                                                canvas.restore()
-                                            }
-                                        }
-                                        val name = File(item.name).nameWithoutExtension
-                                        val outFile = FileUtils.getNonConflictingFile(dir, "${name}_watermarked.jpg")
-                                        FileOutputStream(outFile).use { fos -> mutable.compress(Bitmap.CompressFormat.JPEG, 92, fos) }
-                                        mutable.recycle()
-                                        MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
-                                        created.add(outFile)
-                                    }
-                                    withContext(Dispatchers.Main) { progress = (idx + 1f) / snapshot.size }
-                                }
-                            }
-                            savedFiles.addAll(created)
-                            isProcessing = false
-                            Toast.makeText(context, "Watermarked ${created.size} image(s)", Toast.LENGTH_LONG).show()
+                        if (stagedImages.isEmpty()) {
+                            Toast.makeText(context, "Please select photo(s) first", Toast.LENGTH_SHORT).show()
+                            return@Button
                         }
+                        val isUnlocked = subscriptionState.isToolUnlocked(AppTool.IMAGE_WATERMARK) || isTaskUnlockedByAd
+                        if (!isUnlocked) {
+                            showExecutionOptionsSheet = true
+                            return@Button
+                        }
+                        performWatermark()
                     },
                     enabled = !isProcessing,
                     modifier = Modifier
@@ -601,6 +653,18 @@ fun ImageWatermarkScreen(onNavigateBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (showExecutionOptionsSheet) {
+        ToolExecutionOptionsDialog(
+            tool = AppTool.IMAGE_WATERMARK,
+            onWatchAdToExecute = {
+                isTaskUnlockedByAd = true
+                performWatermark()
+            },
+            onGoPro = {},
+            onDismiss = { showExecutionOptionsSheet = false }
+        )
     }
 }
 
@@ -1057,6 +1121,85 @@ fun PdfCompressorScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> Unit)
     val cancelFlag = remember { AtomicBoolean(false) }
     val savedPdfs = remember { mutableStateListOf<File>() }
 
+    val prefs = remember { ThemePreferences.getInstance(context) }
+    val subscriptionState by prefs.subscriptionStateFlow.collectAsStateWithLifecycle(initialValue = SubscriptionState())
+    var isTaskUnlockedByAd by remember { mutableStateOf(false) }
+    var showExecutionOptionsSheet by remember { mutableStateOf(false) }
+
+    fun performCompress() {
+        val dir = outputDir.apply { if (!exists()) mkdirs() }
+        cancelFlag.set(false)
+        isProcessing = true
+        savedPdfs.clear()
+        val snapshot = selectedPdfs.toList()
+        var activeOutFile: File? = null
+        activeJob = scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val grayPaint = if (grayscaleMode) {
+                        Paint().apply {
+                            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                        }
+                    } else null
+
+                    snapshot.forEachIndexed { fileIdx, item ->
+                        if (cancelFlag.get()) throw CancellationException()
+                        val outFile = File(dir, "${item.name.substringBeforeLast(".")}_compressed.pdf")
+                        activeOutFile = outFile
+                        val pfd: ParcelFileDescriptor = context.contentResolver.openFileDescriptor(item.uri, "r")
+                            ?: return@forEachIndexed
+                        pfd.use {
+                            PdfRenderer(it).use { renderer ->
+                                val doc = PdfDocument()
+                                val totalPgs = renderer.pageCount.coerceAtLeast(1)
+                                for (i in 0 until renderer.pageCount) {
+                                    if (cancelFlag.get()) throw CancellationException()
+                                    renderer.openPage(i).use { page ->
+                                        val w = (page.width * renderScale).roundToInt().coerceAtLeast(200)
+                                        val h = (page.height * renderScale).roundToInt().coerceAtLeast(200)
+                                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                                        bmp.eraseColor(android.graphics.Color.WHITE)
+                                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                                        val targetBmp = if (grayPaint != null) {
+                                            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { gb ->
+                                                Canvas(gb).drawBitmap(bmp, 0f, 0f, grayPaint)
+                                                bmp.recycle()
+                                            }
+                                        } else bmp
+                                        val baos = ByteArrayOutputStream()
+                                        targetBmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality.roundToInt(), baos)
+                                        targetBmp.recycle()
+                                        val jpg = BitmapFactory.decodeByteArray(baos.toByteArray(), 0, baos.size())
+                                        val pageInfo = PdfDocument.PageInfo.Builder(page.width, page.height, i + 1).create()
+                                        val outPage = doc.startPage(pageInfo)
+                                        outPage.canvas.drawBitmap(jpg, null, Rect(0, 0, page.width, page.height), null)
+                                        doc.finishPage(outPage)
+                                        jpg.recycle()
+                                    }
+                                    val overall = (fileIdx + (i + 1f) / totalPgs) / snapshot.size
+                                    withContext(Dispatchers.Main) { progress = overall }
+                                }
+                                FileOutputStream(outFile).use { fos -> doc.writeTo(fos) }
+                                doc.close()
+                            }
+                        }
+                        MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
+                        withContext(Dispatchers.Main) { savedPdfs.add(outFile) }
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    isTaskUnlockedByAd = false
+                    Toast.makeText(context, "Compressed ${savedPdfs.size} PDF(s)", Toast.LENGTH_LONG).show()
+                }
+            } catch (_: CancellationException) {
+                activeOutFile?.let { if (it.exists()) it.delete() }
+                withContext(Dispatchers.Main) { Toast.makeText(context, "Compression cancelled & partial file removed", Toast.LENGTH_SHORT).show() }
+            } finally {
+                withContext(Dispatchers.Main) { isProcessing = false }
+            }
+        }
+    }
+
     fun applyPreset(p: String) {
         preset = p
         when (p) {
@@ -1251,73 +1394,12 @@ fun PdfCompressorScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> Unit)
                 Button(
                     onClick = {
                         if (selectedPdfs.isEmpty()) return@Button
-                        val dir = outputDir.apply { if (!exists()) mkdirs() }
-                        cancelFlag.set(false)
-                        isProcessing = true
-                        savedPdfs.clear()
-                        val snapshot = selectedPdfs.toList()
-                        var activeOutFile: File? = null
-                        activeJob = scope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    val grayPaint = if (grayscaleMode) {
-                                        Paint().apply {
-                                            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-                                        }
-                                    } else null
-
-                                    snapshot.forEachIndexed { fileIdx, item ->
-                                        if (cancelFlag.get()) throw CancellationException()
-                                        val outFile = File(dir, "${item.name.substringBeforeLast(".")}_compressed.pdf")
-                                        activeOutFile = outFile
-                                        val pfd: ParcelFileDescriptor = context.contentResolver.openFileDescriptor(item.uri, "r")
-                                            ?: return@forEachIndexed
-                                        pfd.use {
-                                            PdfRenderer(it).use { renderer ->
-                                                val doc = PdfDocument()
-                                                val totalPgs = renderer.pageCount.coerceAtLeast(1)
-                                                for (i in 0 until renderer.pageCount) {
-                                                    if (cancelFlag.get()) throw CancellationException()
-                                                    renderer.openPage(i).use { page ->
-                                                        val w = (page.width * renderScale).roundToInt().coerceAtLeast(200)
-                                                        val h = (page.height * renderScale).roundToInt().coerceAtLeast(200)
-                                                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                                                        bmp.eraseColor(android.graphics.Color.WHITE)
-                                                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                                                        val targetBmp = if (grayPaint != null) {
-                                                            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { gb ->
-                                                                Canvas(gb).drawBitmap(bmp, 0f, 0f, grayPaint)
-                                                                bmp.recycle()
-                                                            }
-                                                        } else bmp
-                                                        val baos = ByteArrayOutputStream()
-                                                        targetBmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality.roundToInt(), baos)
-                                                        targetBmp.recycle()
-                                                        val jpg = BitmapFactory.decodeByteArray(baos.toByteArray(), 0, baos.size())
-                                                        val pageInfo = PdfDocument.PageInfo.Builder(page.width, page.height, i + 1).create()
-                                                        val outPage = doc.startPage(pageInfo)
-                                                        outPage.canvas.drawBitmap(jpg, null, Rect(0, 0, page.width, page.height), null)
-                                                        doc.finishPage(outPage)
-                                                        jpg.recycle()
-                                                    }
-                                                    val overall = (fileIdx + (i + 1f) / totalPgs) / snapshot.size
-                                                    withContext(Dispatchers.Main) { progress = overall }
-                                                }
-                                                FileOutputStream(outFile).use { fos -> doc.writeTo(fos) }
-                                                doc.close()
-                                            }
-                                        }
-                                        MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
-                                        withContext(Dispatchers.Main) { savedPdfs.add(outFile) }
-                                    }
-                                }
-                            } catch (_: CancellationException) {
-                                activeOutFile?.let { if (it.exists()) it.delete() }
-                                Toast.makeText(context, "Compression cancelled & partial file removed", Toast.LENGTH_SHORT).show()
-                            } finally {
-                                isProcessing = false
-                            }
+                        val isUnlocked = subscriptionState.isToolUnlocked(AppTool.PDF_COMPRESSOR) || isTaskUnlockedByAd
+                        if (!isUnlocked) {
+                            showExecutionOptionsSheet = true
+                            return@Button
                         }
+                        performCompress()
                     },
                     enabled = selectedPdfs.isNotEmpty() && !isProcessing,
                     modifier = Modifier
@@ -1344,6 +1426,18 @@ fun PdfCompressorScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> Unit)
                 }
             }
         }
+    }
+
+    if (showExecutionOptionsSheet) {
+        ToolExecutionOptionsDialog(
+            tool = AppTool.PDF_COMPRESSOR,
+            onWatchAdToExecute = {
+                isTaskUnlockedByAd = true
+                performCompress()
+            },
+            onGoPro = {},
+            onDismiss = { showExecutionOptionsSheet = false }
+        )
     }
 }
 
@@ -1983,7 +2077,13 @@ fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
         mutableStateOf(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Filate Renamed"))
     }
     var showFolderPicker by remember { mutableStateOf(false) }
+    var showInfoDialog by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
+
+    val prefs = remember { ThemePreferences.getInstance(context) }
+    val subscriptionState by prefs.subscriptionStateFlow.collectAsStateWithLifecycle(initialValue = SubscriptionState())
+    var isTaskUnlockedByAd by remember { mutableStateOf(false) }
+    var showExecutionOptionsSheet by remember { mutableStateOf(false) }
 
     val multiPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -2004,6 +2104,11 @@ fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
 
     fun executeRename() {
         if (pickedFiles.isEmpty() || isProcessing) return
+        val isUnlocked = subscriptionState.isToolUnlocked(AppTool.BATCH_RENAMER) || isTaskUnlockedByAd
+        if (!isUnlocked) {
+            showExecutionOptionsSheet = true
+            return
+        }
         isProcessing = true
         scope.launch(Dispatchers.IO) {
             val outFolder = outputDir.apply { if (!exists()) mkdirs() }
@@ -2038,6 +2143,7 @@ fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
             }
             withContext(Dispatchers.Main) {
                 isProcessing = false
+                isTaskUnlockedByAd = false
                 Toast.makeText(context, "Saved $renamedCount renamed file(s) to ${outFolder.name}", Toast.LENGTH_LONG).show()
                 pickedFiles.clear()
             }
@@ -2052,7 +2158,13 @@ fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                actions = {
+                    IconButton(onClick = { showInfoDialog = !showInfoDialog }) {
+                        Icon(if (showInfoDialog) Icons.Rounded.Info else Icons.Outlined.Info, contentDescription = "Info", tint = MaterialTheme.colorScheme.primary)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { padding ->
@@ -2063,6 +2175,9 @@ fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (showInfoDialog) {
+                item { ToolInfoBox("Rename multiple files at once using prefix, suffix, numbering, or search rules.", MaterialTheme.colorScheme.primary) }
+            }
             item {
                 TallFilePickerCard(
                     title = if (pickedFiles.isEmpty()) "Select Files to Rename" else "${pickedFiles.size} File(s) Selected",
@@ -2128,6 +2243,18 @@ fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
             }
         }
     }
+
+    if (showExecutionOptionsSheet) {
+        ToolExecutionOptionsDialog(
+            tool = AppTool.BATCH_RENAMER,
+            onWatchAdToExecute = {
+                isTaskUnlockedByAd = true
+                executeRename()
+            },
+            onGoPro = {},
+            onDismiss = { showExecutionOptionsSheet = false }
+        )
+    }
 }
 
 // ──────────────── 8. SECURE FILE SHREDDER ────────────────
@@ -2140,6 +2267,12 @@ fun SecureShredderScreen(onNavigateBack: () -> Unit) {
     val pickedFiles = remember { mutableStateListOf<PickedPdfForTool>() }
     var isProcessing by remember { mutableStateOf(false) }
     var showConfirmDialog by remember { mutableStateOf(false) }
+    var showInfoDialog by remember { mutableStateOf(false) }
+
+    val prefs = remember { ThemePreferences.getInstance(context) }
+    val subscriptionState by prefs.subscriptionStateFlow.collectAsStateWithLifecycle(initialValue = SubscriptionState())
+    var isTaskUnlockedByAd by remember { mutableStateOf(false) }
+    var showExecutionOptionsSheet by remember { mutableStateOf(false) }
 
     val multiPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -2152,7 +2285,7 @@ fun SecureShredderScreen(onNavigateBack: () -> Unit) {
         }
     }
 
-    fun startShredding() {
+    fun performShredding() {
         if (pickedFiles.isEmpty() || isProcessing) return
         isProcessing = true
         scope.launch(Dispatchers.IO) {
@@ -2178,11 +2311,23 @@ fun SecureShredderScreen(onNavigateBack: () -> Unit) {
             }
             withContext(Dispatchers.Main) {
                 isProcessing = false
+                isTaskUnlockedByAd = false
                 showConfirmDialog = false
                 Toast.makeText(context, "Securely shredded $shreddedCount file(s)", Toast.LENGTH_LONG).show()
                 pickedFiles.clear()
             }
         }
+    }
+
+    fun startShredding() {
+        if (pickedFiles.isEmpty() || isProcessing) return
+        val isUnlocked = subscriptionState.isToolUnlocked(AppTool.SECURE_SHREDDER) || isTaskUnlockedByAd
+        if (!isUnlocked) {
+            showConfirmDialog = false
+            showExecutionOptionsSheet = true
+            return
+        }
+        performShredding()
     }
 
     Scaffold(
@@ -2193,7 +2338,13 @@ fun SecureShredderScreen(onNavigateBack: () -> Unit) {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                actions = {
+                    IconButton(onClick = { showInfoDialog = !showInfoDialog }) {
+                        Icon(if (showInfoDialog) Icons.Rounded.Info else Icons.Outlined.Info, contentDescription = "Info", tint = MaterialTheme.colorScheme.error)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { padding ->
@@ -2204,6 +2355,9 @@ fun SecureShredderScreen(onNavigateBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (showInfoDialog) {
+                item { ToolInfoBox("Permanently wipe sensitive files by overwriting data blocks with zero-bytes before deletion.", MaterialTheme.colorScheme.error) }
+            }
             item {
                 TallFilePickerCard(
                     title = if (pickedFiles.isEmpty()) "Select Files to Shred" else "${pickedFiles.size} File(s) Selected",
@@ -2247,6 +2401,18 @@ fun SecureShredderScreen(onNavigateBack: () -> Unit) {
             dismissButton = {
                 TextButton(onClick = { showConfirmDialog = false }) { Text("Cancel") }
             }
+        )
+    }
+
+    if (showExecutionOptionsSheet) {
+        ToolExecutionOptionsDialog(
+            tool = AppTool.SECURE_SHREDDER,
+            onWatchAdToExecute = {
+                isTaskUnlockedByAd = true
+                performShredding()
+            },
+            onGoPro = {},
+            onDismiss = { showExecutionOptionsSheet = false }
         )
     }
 }

@@ -41,6 +41,11 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chiezy.filemanager.data.datastore.ThemePreferences
+import com.chiezy.filemanager.data.model.SubscriptionState
+import com.chiezy.filemanager.tools.model.AppTool
+import com.chiezy.filemanager.ui.components.ToolExecutionOptionsDialog
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -129,11 +134,54 @@ fun DocumentToPdfScreen(
         fontFamily = DocFontFamily.SANS
     }
 
+    val prefs = remember { ThemePreferences.getInstance(context) }
+    val subscriptionState by prefs.subscriptionStateFlow.collectAsStateWithLifecycle(initialValue = SubscriptionState())
+    var isTaskUnlockedByAd by remember { mutableStateOf(false) }
+    var showExecutionOptionsSheet by remember { mutableStateOf(false) }
+    val currentTool = if (isDocxMode) AppTool.DOCX_TO_PDF else AppTool.WORD_TO_PDF
+
     var isConverting by remember { mutableStateOf(false) }
     var convertProgress by remember { mutableFloatStateOf(0f) }
     var convertJob by remember { mutableStateOf<Job?>(null) }
     val cancelFlag = remember { AtomicBoolean(false) }
     val convertedPdfs = remember { mutableStateListOf<File>() }
+
+    fun performConversion() {
+        isConverting = true
+        convertProgress = 0f
+        cancelFlag.set(false)
+        convertedPdfs.clear()
+
+        convertJob = scope.launch {
+            val opts = DocPdfOptions(
+                pageSize = pageSize,
+                fontFamily = fontFamily
+            )
+            val total = selectedDocs.size
+
+            for ((i, item) in selectedDocs.withIndex()) {
+                if (cancelFlag.get()) break
+                val baseName = if (total == 1 && singleCustomName.isNotBlank()) singleCustomName.trim() else item.name.substringBeforeLast(".")
+                val outFile = File(outputDir, "${baseName}.pdf")
+                val res = if (isDocxMode) {
+                    DocumentToPdfConverter.convertDocxToPdf(context, item.uri, outFile, opts)
+                } else {
+                    DocumentToPdfConverter.convertWordDocToPdf(context, item.uri, outFile, opts)
+                }
+                res.onSuccess { pdf -> convertedPdfs.add(pdf) }
+                convertProgress = (i + 1).toFloat() / total
+            }
+
+            isConverting = false
+            if (!cancelFlag.get() && convertedPdfs.isNotEmpty()) {
+                isTaskUnlockedByAd = false
+                Toast.makeText(context, "Successfully converted ${convertedPdfs.size} PDF(s)", Toast.LENGTH_LONG).show()
+                if (convertedPdfs.size == 1) {
+                    onOpenPdf(convertedPdfs.first().absolutePath)
+                }
+            }
+        }
+    }
 
     val multiPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -440,39 +488,12 @@ fun DocumentToPdfScreen(
                             Toast.makeText(context, "Please select document file(s) first", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
-                        isConverting = true
-                        convertProgress = 0f
-                        cancelFlag.set(false)
-                        convertedPdfs.clear()
-
-                        convertJob = scope.launch {
-                            val opts = DocPdfOptions(
-                                pageSize = pageSize,
-                                fontFamily = fontFamily
-                            )
-                            val total = selectedDocs.size
-
-                            for ((i, item) in selectedDocs.withIndex()) {
-                                if (cancelFlag.get()) break
-                                val baseName = if (total == 1 && singleCustomName.isNotBlank()) singleCustomName.trim() else item.name.substringBeforeLast(".")
-                                val outFile = File(outputDir, "${baseName}.pdf")
-                                val res = if (isDocxMode) {
-                                    DocumentToPdfConverter.convertDocxToPdf(context, item.uri, outFile, opts)
-                                } else {
-                                    DocumentToPdfConverter.convertWordDocToPdf(context, item.uri, outFile, opts)
-                                }
-                                res.onSuccess { pdf -> convertedPdfs.add(pdf) }
-                                convertProgress = (i + 1).toFloat() / total
-                            }
-
-                            isConverting = false
-                            if (!cancelFlag.get() && convertedPdfs.isNotEmpty()) {
-                                Toast.makeText(context, "Successfully converted ${convertedPdfs.size} PDF(s)", Toast.LENGTH_LONG).show()
-                                if (convertedPdfs.size == 1) {
-                                    onOpenPdf(convertedPdfs.first().absolutePath)
-                                }
-                            }
+                        val isUnlocked = subscriptionState.isToolUnlocked(currentTool) || isTaskUnlockedByAd
+                        if (!isUnlocked) {
+                            showExecutionOptionsSheet = true
+                            return@Button
                         }
+                        performConversion()
                     },
                     enabled = !isConverting,
                     modifier = Modifier
@@ -656,7 +677,19 @@ fun DocumentToPdfScreen(
         }
     }
 
-    if (showFolderPicker) {
+        if (showExecutionOptionsSheet) {
+            ToolExecutionOptionsDialog(
+                tool = currentTool,
+                onWatchAdToExecute = {
+                    isTaskUnlockedByAd = true
+                    performConversion()
+                },
+                onGoPro = {},
+                onDismiss = { showExecutionOptionsSheet = false }
+            )
+        }
+
+        if (showFolderPicker) {
         StorageFolderPickerDialog(
             title = "Select Output PDF Directory",
             initialPath = outputDir.absolutePath,

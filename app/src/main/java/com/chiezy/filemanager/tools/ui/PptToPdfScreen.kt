@@ -42,6 +42,11 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Slideshow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chiezy.filemanager.data.datastore.ThemePreferences
+import com.chiezy.filemanager.data.model.SubscriptionState
+import com.chiezy.filemanager.tools.model.AppTool
+import com.chiezy.filemanager.ui.components.ToolExecutionOptionsDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -159,11 +164,12 @@ fun PptToPdfScreen(
         )
     }
 
-    fun startConversion() {
-        if (selectedPpts.isEmpty()) {
-            Toast.makeText(context, "Please select presentation file(s) first", Toast.LENGTH_SHORT).show()
-            return
-        }
+    val prefs = remember { ThemePreferences.getInstance(context) }
+    val subscriptionState by prefs.subscriptionStateFlow.collectAsStateWithLifecycle(initialValue = SubscriptionState())
+    var isTaskUnlockedByAd by remember { mutableStateOf(false) }
+    var showExecutionOptionsSheet by remember { mutableStateOf(false) }
+
+    fun performConversion() {
         isConverting = true
         convertProgress = 0f
         lastCreatedPdfFile = null
@@ -192,11 +198,25 @@ fun PptToPdfScreen(
             lastCreatedPdfFile = lastPdf
 
             if (lastPdf != null) {
+                isTaskUnlockedByAd = false
                 Toast.makeText(context, "PPT to PDF Conversion Complete!", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(context, "Conversion failed", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    fun startConversion() {
+        if (selectedPpts.isEmpty()) {
+            Toast.makeText(context, "Please select presentation file(s) first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val isUnlocked = subscriptionState.isToolUnlocked(AppTool.PPT_TO_PDF) || isTaskUnlockedByAd
+        if (!isUnlocked) {
+            showExecutionOptionsSheet = true
+            return
+        }
+        performConversion()
     }
 
     Scaffold(
@@ -584,5 +604,17 @@ fun PptToPdfScreen(
                 }
             }
         }
+    }
+
+    if (showExecutionOptionsSheet) {
+        ToolExecutionOptionsDialog(
+            tool = AppTool.PPT_TO_PDF,
+            onWatchAdToExecute = {
+                isTaskUnlockedByAd = true
+                performConversion()
+            },
+            onGoPro = {},
+            onDismiss = { showExecutionOptionsSheet = false }
+        )
     }
 }

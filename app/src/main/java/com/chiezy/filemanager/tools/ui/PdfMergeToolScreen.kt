@@ -49,6 +49,11 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MergeType
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chiezy.filemanager.data.datastore.ThemePreferences
+import com.chiezy.filemanager.data.model.SubscriptionState
+import com.chiezy.filemanager.tools.model.AppTool
+import com.chiezy.filemanager.ui.components.ToolExecutionOptionsDialog
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -125,6 +130,11 @@ fun PdfMergeToolScreen(
     var showFolderPicker by remember { mutableStateOf(false) }
     var showSeeAllSheet by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
+    var isTaskUnlockedByAd by remember { mutableStateOf(false) }
+    var showExecutionOptionsSheet by remember { mutableStateOf(false) }
+
+    val prefs = remember { ThemePreferences.getInstance(context) }
+    val subscriptionState by prefs.subscriptionStateFlow.collectAsStateWithLifecycle(initialValue = SubscriptionState())
 
     var isMerging by remember { mutableStateOf(false) }
     var mergeProgress by remember { mutableFloatStateOf(0f) }
@@ -132,6 +142,42 @@ fun PdfMergeToolScreen(
     var mergeJob by remember { mutableStateOf<Job?>(null) }
     val cancelFlag = remember { AtomicBoolean(false) }
     var lastMergedFile by remember { mutableStateOf<File?>(null) }
+
+    val totalPages = remember(selectedPdfs.size) { selectedPdfs.sumOf { it.pageCount } }
+
+    fun performMerge() {
+        cancelFlag.set(false)
+        isMerging = true
+        mergeProgress = 0f
+        mergeStatus = "Starting merge..."
+        lastMergedFile = null
+        mergeJob = scope.launch {
+            val result = mergePdfUrisCancellable(
+                context = context,
+                uris = selectedPdfs.map { it.uri },
+                totalPages = totalPages.coerceAtLeast(1),
+                destDir = destDir,
+                rawName = outputName.trim(),
+                cancelFlag = cancelFlag,
+                onProgress = { done, total ->
+                    mergeProgress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                    mergeStatus = "Merging page $done of $total..."
+                }
+            )
+            isMerging = false
+            result.onSuccess { out ->
+                isTaskUnlockedByAd = false
+                lastMergedFile = out
+                Toast.makeText(context, "Merged PDF saved: ${out.name}", Toast.LENGTH_LONG).show()
+            }.onFailure { err ->
+                if (err is CancellationException) {
+                    Toast.makeText(context, "Merge cancelled", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Merge failed: ${err.localizedMessage}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     val systemPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -166,7 +212,6 @@ fun PdfMergeToolScreen(
         }
     }
 
-    val totalPages = remember(selectedPdfs.size) { selectedPdfs.sumOf { it.pageCount } }
 
     if (showFolderPicker) {
         StorageFolderPickerDialog(
@@ -378,36 +423,12 @@ fun PdfMergeToolScreen(
                                     Toast.makeText(context, "Please select 2 or more PDFs to merge", Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
-                                cancelFlag.set(false)
-                                isMerging = true
-                                mergeProgress = 0f
-                                mergeStatus = "Starting merge..."
-                                lastMergedFile = null
-                                mergeJob = scope.launch {
-                                    val result = mergePdfUrisCancellable(
-                                        context = context,
-                                        uris = selectedPdfs.map { it.uri },
-                                        totalPages = totalPages.coerceAtLeast(1),
-                                        destDir = destDir,
-                                        rawName = outputName.trim(),
-                                        cancelFlag = cancelFlag,
-                                        onProgress = { done, total ->
-                                            mergeProgress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                                            mergeStatus = "Merging page $done of $total..."
-                                        }
-                                    )
-                                    isMerging = false
-                                    result.onSuccess { out ->
-                                        lastMergedFile = out
-                                        Toast.makeText(context, "Merged PDF saved: ${out.name}", Toast.LENGTH_LONG).show()
-                                    }.onFailure { err ->
-                                        if (err is CancellationException) {
-                                            Toast.makeText(context, "Merge cancelled", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            Toast.makeText(context, "Merge failed: ${err.localizedMessage}", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
+                                val isUnlocked = subscriptionState.isToolUnlocked(AppTool.PDF_MERGE) || isTaskUnlockedByAd
+                                if (!isUnlocked) {
+                                    showExecutionOptionsSheet = true
+                                    return@Button
                                 }
+                                performMerge()
                             },
                             enabled = !isMerging,
                             modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -581,6 +602,18 @@ fun PdfMergeToolScreen(
                 }
             }
         }
+    }
+
+    if (showExecutionOptionsSheet) {
+        ToolExecutionOptionsDialog(
+            tool = AppTool.PDF_MERGE,
+            onWatchAdToExecute = {
+                isTaskUnlockedByAd = true
+                performMerge()
+            },
+            onGoPro = {},
+            onDismiss = { showExecutionOptionsSheet = false }
+        )
     }
 }
 
