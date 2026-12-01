@@ -65,12 +65,23 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.automirrored.rounded.BrandingWatermark
+import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.BrandingWatermark
 import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MergeType
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PieChart
@@ -592,14 +603,13 @@ fun HomeScreen(
                 }
 
                 // ── Section 1: Categories Grid (Placed above Tools) ──
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = "Categories",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
                     CategoriesGrid(
                         categoryCounts = uiState.categoryCounts,
                         onCategoryClick = { category ->
@@ -616,7 +626,7 @@ fun HomeScreen(
                 }
 
                 // ── Section 2: Tools Grid (4x2 Quick Tools) ──
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -628,19 +638,17 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.weight(1f))
-                        TextButton(
-                            onClick = onNavigateToAllTools,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "View All",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                        Text(
+                            text = "View All",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onNavigateToAllTools() }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
                     PdfToolsSection(
                         subscriptionState = subscriptionState,
                         onImageEditorClick = { showEditorStartDialog = true },
@@ -650,13 +658,12 @@ fun HomeScreen(
                         onNavigateToDocToPdf = onNavigateToDocToPdf,
                         onNavigateToPdfMerge = onNavigateToPdfMerge,
                         onNavigateToImageCompress = onNavigateToImageCompress,
-                        onNavigateToUtilityTool = onNavigateToUtilityTool,
-                        onLockedToolClick = { tool -> lockedToolForSheet = tool }
+                        onNavigateToUtilityTool = onNavigateToUtilityTool
                     )
                 }
 
                 // ── Section 3: Storage (Internal, SD Card, Private Vault) ──
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -668,21 +675,23 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.weight(1f))
-                        TextButton(
-                            onClick = onNavigateToStorageAnalysis,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onNavigateToStorageAnalysis() }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
-                            Icon(Icons.Rounded.PieChart, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(Icons.Rounded.PieChart, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                             Text(
                                 text = "Analyze",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
                     StorageSection(
                         storageInfo = uiState.storageInfo,
                         devices = uiState.devices,
@@ -701,7 +710,7 @@ fun HomeScreen(
                 }
 
                 // ── Section 4: Quick Access ──
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val themeStyle = LocalThemeStyle.current
                     val recentTint = resolveTileColor(themeStyle, 0, MaterialTheme.colorScheme.primary)
                     val trashTint = resolveTileColor(themeStyle, 1, MaterialTheme.colorScheme.error)
@@ -1626,8 +1635,7 @@ private fun PdfToolsSection(
     onNavigateToDocToPdf: (String) -> Unit,
     onNavigateToPdfMerge: () -> Unit,
     onNavigateToImageCompress: () -> Unit,
-    onNavigateToUtilityTool: (String) -> Unit,
-    onLockedToolClick: (AppTool) -> Unit
+    onNavigateToUtilityTool: (String) -> Unit
 ) {
     val themeStyle = LocalThemeStyle.current
     val pagerState = rememberPagerState(pageCount = { 2 })
@@ -1648,7 +1656,7 @@ private fun PdfToolsSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CompactPdfToolTile(
-                            icon = Icons.Default.PictureAsPdf,
+                            icon = Icons.Rounded.PictureAsPdf,
                             iconTint = resolveTileColor(themeStyle, 0, Color(0xFFE53935)),
                             title = "Img to PDF",
                             isLocked = false,
@@ -1656,7 +1664,7 @@ private fun PdfToolsSection(
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.Default.DocumentScanner,
+                            icon = Icons.Rounded.DocumentScanner,
                             iconTint = resolveTileColor(themeStyle, 1, Color(0xFF1E88E5)),
                             title = "Scan PDF",
                             isLocked = false,
@@ -1664,7 +1672,7 @@ private fun PdfToolsSection(
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.Default.Edit,
+                            icon = Icons.Rounded.EditNote,
                             iconTint = resolveTileColor(themeStyle, 2, Color(0xFF8E24AA)),
                             title = "Img Editor",
                             isLocked = false,
@@ -1672,14 +1680,11 @@ private fun PdfToolsSection(
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.Default.Description,
-                            iconTint = resolveTileColor(themeStyle, 3, Color(0xFF2B579A)),
-                            title = "Word to PDF",
-                            isLocked = !subscriptionState.isToolUnlocked(AppTool.WORD_TO_PDF),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.WORD_TO_PDF)) onNavigateToDocToPdf("word")
-                                else onLockedToolClick(AppTool.WORD_TO_PDF)
-                            },
+                            icon = Icons.Rounded.QrCodeScanner,
+                            iconTint = resolveTileColor(themeStyle, 3, Color(0xFFFB8C00)),
+                            title = "QR Scanner",
+                            isLocked = false,
+                            onClick = onBarcodeScannerClick,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -1689,44 +1694,35 @@ private fun PdfToolsSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CompactPdfToolTile(
-                            icon = Icons.Default.Description,
-                            iconTint = resolveTileColor(themeStyle, 4, Color(0xFF00897B)),
+                            icon = Icons.Rounded.Article,
+                            iconTint = resolveTileColor(themeStyle, 4, Color(0xFF2B579A)),
+                            title = "Word to PDF",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.WORD_TO_PDF),
+                            onClick = { onNavigateToDocToPdf("word") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Rounded.Description,
+                            iconTint = resolveTileColor(themeStyle, 5, Color(0xFF00897B)),
                             title = "DOCX to PDF",
                             isLocked = !subscriptionState.isToolUnlocked(AppTool.DOCX_TO_PDF),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.DOCX_TO_PDF)) onNavigateToDocToPdf("docx")
-                                else onLockedToolClick(AppTool.DOCX_TO_PDF)
-                            },
+                            onClick = { onNavigateToDocToPdf("docx") },
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.Default.PictureAsPdf,
-                            iconTint = resolveTileColor(themeStyle, 5, Color(0xFFD81B60)),
+                            icon = Icons.Rounded.MergeType,
+                            iconTint = resolveTileColor(themeStyle, 0, Color(0xFFD81B60)),
                             title = "Merge PDF",
                             isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_MERGE),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.PDF_MERGE)) onNavigateToPdfMerge()
-                                else onLockedToolClick(AppTool.PDF_MERGE)
-                            },
+                            onClick = onNavigateToPdfMerge,
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.Default.Image,
-                            iconTint = resolveTileColor(themeStyle, 0, Color(0xFF43A047)),
+                            icon = Icons.Rounded.PhotoSizeSelectLarge,
+                            iconTint = resolveTileColor(themeStyle, 1, Color(0xFF43A047)),
                             title = "Compress",
                             isLocked = !subscriptionState.isToolUnlocked(AppTool.IMAGE_COMPRESS),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.IMAGE_COMPRESS)) onNavigateToImageCompress()
-                                else onLockedToolClick(AppTool.IMAGE_COMPRESS)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        CompactPdfToolTile(
-                            icon = Icons.Rounded.QrCodeScanner,
-                            iconTint = resolveTileColor(themeStyle, 1, Color(0xFFFB8C00)),
-                            title = "QR Scanner",
-                            isLocked = false,
-                            onClick = onBarcodeScannerClick,
+                            onClick = onNavigateToImageCompress,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -1737,36 +1733,27 @@ private fun PdfToolsSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CompactPdfToolTile(
-                            icon = Icons.Rounded.AutoFixHigh,
+                            icon = Icons.Rounded.EditNote,
                             iconTint = resolveTileColor(themeStyle, 2, Color(0xFFEC4899)),
                             title = "PDF Editor",
                             isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_EDITOR),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.PDF_EDITOR)) onNavigateToUtilityTool(AppTool.PDF_EDITOR.id)
-                                else onLockedToolClick(AppTool.PDF_EDITOR)
-                            },
+                            onClick = { onNavigateToUtilityTool(AppTool.PDF_EDITOR.id) },
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.Rounded.Compress,
+                            icon = Icons.Rounded.FolderZip,
                             iconTint = resolveTileColor(themeStyle, 3, Color(0xFF10B981)),
                             title = "PDF Size",
                             isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_COMPRESSOR),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.PDF_COMPRESSOR)) onNavigateToUtilityTool(AppTool.PDF_COMPRESSOR.id)
-                                else onLockedToolClick(AppTool.PDF_COMPRESSOR)
-                            },
+                            onClick = { onNavigateToUtilityTool(AppTool.PDF_COMPRESSOR.id) },
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.Rounded.BrandingWatermark,
+                            icon = Icons.AutoMirrored.Rounded.BrandingWatermark,
                             iconTint = resolveTileColor(themeStyle, 4, Color(0xFF8B5CF6)),
                             title = "Watermark",
                             isLocked = !subscriptionState.isToolUnlocked(AppTool.IMAGE_WATERMARK),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.IMAGE_WATERMARK)) onNavigateToUtilityTool(AppTool.IMAGE_WATERMARK.id)
-                                else onLockedToolClick(AppTool.IMAGE_WATERMARK)
-                            },
+                            onClick = { onNavigateToUtilityTool(AppTool.IMAGE_WATERMARK.id) },
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
@@ -1774,10 +1761,7 @@ private fun PdfToolsSection(
                             iconTint = resolveTileColor(themeStyle, 5, Color(0xFFD81B60)),
                             title = "Video to MP3",
                             isLocked = !subscriptionState.isToolUnlocked(AppTool.VIDEO_TO_MP3),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.VIDEO_TO_MP3)) onNavigateToUtilityTool(AppTool.VIDEO_TO_MP3.id)
-                                else onLockedToolClick(AppTool.VIDEO_TO_MP3)
-                            },
+                            onClick = { onNavigateToUtilityTool(AppTool.VIDEO_TO_MP3.id) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -1791,21 +1775,15 @@ private fun PdfToolsSection(
                             iconTint = resolveTileColor(themeStyle, 0, Color(0xFFD97706)),
                             title = "PPT to PDF",
                             isLocked = !subscriptionState.isToolUnlocked(AppTool.PPT_TO_PDF),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.PPT_TO_PDF)) onNavigateToUtilityTool(AppTool.PPT_TO_PDF.id)
-                                else onLockedToolClick(AppTool.PPT_TO_PDF)
-                            },
+                            onClick = { onNavigateToUtilityTool(AppTool.PPT_TO_PDF.id) },
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.Rounded.Image,
+                            icon = Icons.Rounded.PhotoLibrary,
                             iconTint = resolveTileColor(themeStyle, 1, Color(0xFF0EA5E9)),
                             title = "PDF to Img",
                             isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_TO_IMAGES),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.PDF_TO_IMAGES)) onNavigateToUtilityTool(AppTool.PDF_TO_IMAGES.id)
-                                else onLockedToolClick(AppTool.PDF_TO_IMAGES)
-                            },
+                            onClick = { onNavigateToUtilityTool(AppTool.PDF_TO_IMAGES.id) },
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
@@ -1813,21 +1791,15 @@ private fun PdfToolsSection(
                             iconTint = resolveTileColor(themeStyle, 2, Color(0xFF00897B)),
                             title = "Batch Rename",
                             isLocked = !subscriptionState.isToolUnlocked(AppTool.BATCH_RENAMER),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.BATCH_RENAMER)) onNavigateToUtilityTool(AppTool.BATCH_RENAMER.id)
-                                else onLockedToolClick(AppTool.BATCH_RENAMER)
-                            },
+                            onClick = { onNavigateToUtilityTool(AppTool.BATCH_RENAMER.id) },
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.Rounded.DeleteSweep,
+                            icon = Icons.Rounded.DeleteForever,
                             iconTint = resolveTileColor(themeStyle, 3, Color(0xFFEF4444)),
                             title = "Shredder",
                             isLocked = !subscriptionState.isToolUnlocked(AppTool.SECURE_SHREDDER),
-                            onClick = {
-                                if (subscriptionState.isToolUnlocked(AppTool.SECURE_SHREDDER)) onNavigateToUtilityTool(AppTool.SECURE_SHREDDER.id)
-                                else onLockedToolClick(AppTool.SECURE_SHREDDER)
-                            },
+                            onClick = { onNavigateToUtilityTool(AppTool.SECURE_SHREDDER.id) },
                             modifier = Modifier.weight(1f)
                         )
                     }

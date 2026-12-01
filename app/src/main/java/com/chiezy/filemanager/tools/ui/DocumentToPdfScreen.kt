@@ -34,10 +34,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
@@ -117,6 +119,7 @@ fun DocumentToPdfScreen(
     }
     var showFolderPicker by remember { mutableStateOf(false) }
     var showSeeAllSheet by remember { mutableStateOf(false) }
+    var showInfoDialog by remember { mutableStateOf(false) }
 
     var pageSize by remember { mutableStateOf(DocPageSize.DEFAULT) }
     var fontFamily by remember { mutableStateOf(DocFontFamily.SANS) }
@@ -187,6 +190,15 @@ fun DocumentToPdfScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
+                actions = {
+                    IconButton(onClick = { showInfoDialog = !showInfoDialog }) {
+                        Icon(
+                            imageVector = if (showInfoDialog) Icons.Rounded.Info else Icons.Outlined.Info,
+                            contentDescription = "Tool Info",
+                            tint = accentColor
+                        )
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
@@ -198,6 +210,31 @@ fun DocumentToPdfScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (showInfoDialog) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = accentColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Outlined.Info, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = if (isDocxMode) "Convert modern .docx documents into clean A4 PDFs instantly." else "Convert Microsoft Word (.doc, .rtf) documents into clean PDF files offline.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 TallFilePickerCard(
                     title = if (selectedDocs.isEmpty()) {

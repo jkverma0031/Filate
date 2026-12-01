@@ -46,8 +46,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.BrandingWatermark
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -59,6 +61,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
@@ -81,6 +84,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -91,6 +96,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,8 +106,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.chiezy.filemanager.tools.model.AppTool
 import com.chiezy.filemanager.ui.components.CompactColorPickerRow
@@ -112,8 +118,8 @@ import com.chiezy.filemanager.ui.components.StorageFolderPickerDialog
 import com.chiezy.filemanager.ui.components.TallFilePickerCard
 import com.chiezy.filemanager.ui.editor.ImageEditEngine
 import com.chiezy.filemanager.util.FileUtils
-import com.chiezy.filemanager.ui.components.TallFilePickerCard
 import com.chiezy.filemanager.util.FormatUtils
+
 import com.chiezy.filemanager.util.ImageToPdfConverter
 import com.chiezy.filemanager.util.ScanFilter
 import com.chiezy.filemanager.util.ScannedPage
@@ -124,9 +130,34 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
+
+@Composable
+private fun ToolInfoBox(text: String, accentColor: Color) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = accentColor.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
 
 private data class PickedPdfForTool(
     val uri: Uri,
@@ -179,6 +210,7 @@ fun ImageConverterScreen(onNavigateBack: () -> Unit) {
         mutableStateOf(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Filate Converted"))
     }
     var showFolderPicker by remember { mutableStateOf(false) }
+    var showInfoDialog by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
@@ -216,7 +248,13 @@ fun ImageConverterScreen(onNavigateBack: () -> Unit) {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                actions = {
+                    IconButton(onClick = { showInfoDialog = !showInfoDialog }) {
+                        Icon(if (showInfoDialog) Icons.Rounded.Info else Icons.Outlined.Info, contentDescription = "Info", tint = Color(0xFF0EA5E9))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { padding ->
@@ -227,6 +265,9 @@ fun ImageConverterScreen(onNavigateBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (showInfoDialog) {
+                item { ToolInfoBox("Convert photos between JPG, PNG, and WEBP formats instantly without quality loss.", Color(0xFF0EA5E9)) }
+            }
             item {
                 TallFilePickerCard(
                     title = if (stagedImages.isEmpty()) "Select Images to Convert" else "${stagedImages.size} Image(s) Selected",
@@ -365,6 +406,7 @@ fun ImageWatermarkScreen(onNavigateBack: () -> Unit) {
         mutableStateOf(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Filate Watermarked"))
     }
     var showFolderPicker by remember { mutableStateOf(false) }
+    var showInfoDialog by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
 
@@ -400,7 +442,13 @@ fun ImageWatermarkScreen(onNavigateBack: () -> Unit) {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                actions = {
+                    IconButton(onClick = { showInfoDialog = !showInfoDialog }) {
+                        Icon(if (showInfoDialog) Icons.Rounded.Info else Icons.Outlined.Info, contentDescription = "Info", tint = Color(0xFF8B5CF6))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { padding ->
@@ -411,6 +459,9 @@ fun ImageWatermarkScreen(onNavigateBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (showInfoDialog) {
+                item { ToolInfoBox("Overlay custom text watermarks onto photos to protect copyright and ownership.", Color(0xFF8B5CF6)) }
+            }
             item {
                 TallFilePickerCard(
                     title = if (stagedImages.isEmpty()) "Select Photos to Watermark" else "${stagedImages.size} Photo(s) Selected",
@@ -999,6 +1050,7 @@ fun PdfCompressorScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> Unit)
         mutableStateOf(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS))
     }
     var showFolderPicker by remember { mutableStateOf(false) }
+    var showInfoDialog by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
@@ -1070,7 +1122,13 @@ fun PdfCompressorScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> Unit)
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                actions = {
+                    IconButton(onClick = { showInfoDialog = !showInfoDialog }) {
+                        Icon(if (showInfoDialog) Icons.Rounded.Info else Icons.Outlined.Info, contentDescription = "Info", tint = Color(0xFF10B981))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { padding ->
@@ -1081,6 +1139,9 @@ fun PdfCompressorScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> Unit)
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (showInfoDialog) {
+                item { ToolInfoBox("Shrink large PDF file sizes offline with quality presets to save storage space.", Color(0xFF10B981)) }
+            }
             item {
                 TallFilePickerCard(
                     title = if (selectedPdfs.isEmpty()) "Select One or More PDFs" else "${selectedPdfs.size} PDF(s) Selected",

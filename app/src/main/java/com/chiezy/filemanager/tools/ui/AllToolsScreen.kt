@@ -214,13 +214,7 @@ fun AllToolsScreen(
                                 isOwnedPermanently = isOwned,
                                 isProActive = subscriptionState.isProActive,
                                 priceText = priceText,
-                                onClick = {
-                                    if (isUnlocked) {
-                                        onLaunchTool(tool)
-                                    } else {
-                                        lockedToolForSheet = tool
-                                    }
-                                }
+                                onClick = { onLaunchTool(tool) }
                             )
                         }
                     }
@@ -273,13 +267,7 @@ fun AllToolsScreen(
                                 isOwnedPermanently = isOwned,
                                 isProActive = subscriptionState.isProActive,
                                 priceText = priceText,
-                                onClick = {
-                                    if (isUnlocked) {
-                                        onLaunchTool(tool)
-                                    } else {
-                                        lockedToolForSheet = tool
-                                    }
-                                }
+                                onClick = { onLaunchTool(tool) }
                             )
                         }
                     }
