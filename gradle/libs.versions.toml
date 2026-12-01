@@ -24,6 +24,7 @@ billingKtx = "8.0.0"
 zxingCore = "3.5.3"
 playServicesAds = "25.5.0"
 userMessagingPlatform = "4.0.0"
+mlkitTextRecognition = "16.0.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -64,6 +65,7 @@ billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", versi
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
 play-services-ads = { group = "com.google.android.gms", name = "play-services-ads", version.ref = "playServicesAds" }
 user-messaging-platform = { group = "com.google.android.ump", name = "user-messaging-platform", version.ref = "userMessagingPlatform" }
+mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

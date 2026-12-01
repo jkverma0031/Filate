@@ -123,6 +123,28 @@ enum class AppTool(
         supportedExtensions = setOf("pdf"),
         supportsMultiInput = false
     ),
+    PDF_LOCK(
+        id = "pdf_lock",
+        displayName = "Lock PDF (Protect)",
+        shortDescription = "Encrypt and set a password on any PDF file for maximum security",
+        category = ToolCategory.PDF_DOCS,
+        isFreeByDefault = false,
+        priceInr = 99,
+        playProductId = "tool_pdf_lock",
+        supportedExtensions = setOf("pdf"),
+        supportsMultiInput = false
+    ),
+    PDF_UNLOCK(
+        id = "pdf_unlock",
+        displayName = "Unlock PDF (Decrypt)",
+        shortDescription = "Remove password protection from encrypted PDF files",
+        category = ToolCategory.PDF_DOCS,
+        isFreeByDefault = false,
+        priceInr = 99,
+        playProductId = "tool_pdf_unlock",
+        supportedExtensions = setOf("pdf"),
+        supportsMultiInput = false
+    ),
 
     // ── Audio & Video Tools ──
     VIDEO_TO_MP3(
@@ -135,6 +157,17 @@ enum class AppTool(
         playProductId = "tool_video_to_mp3",
         supportedExtensions = VIDEO_EXTENSIONS,
         supportsMultiInput = true
+    ),
+    VIDEO_COMPRESSOR(
+        id = "video_compressor",
+        displayName = "Video Compressor",
+        shortDescription = "Shrink video file sizes offline with 3 compression modes and live size estimates",
+        category = ToolCategory.AUDIO_VIDEO,
+        isFreeByDefault = false,
+        priceInr = 99,
+        playProductId = "tool_video_compressor",
+        supportedExtensions = VIDEO_EXTENSIONS,
+        supportsMultiInput = false
     ),
 
     // ── File Utilities ──

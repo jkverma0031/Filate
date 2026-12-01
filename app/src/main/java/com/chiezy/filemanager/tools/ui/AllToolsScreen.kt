@@ -45,7 +45,9 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MergeType
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -370,7 +372,10 @@ private fun toolIcon(tool: AppTool): ImageVector = when (tool) {
     AppTool.PDF_COMPRESSOR -> Icons.Rounded.FolderZip
     AppTool.PDF_EDITOR -> Icons.Rounded.EditNote
     AppTool.PDF_TO_IMAGES -> Icons.Rounded.PhotoLibrary
+    AppTool.PDF_LOCK -> Icons.Rounded.Lock
+    AppTool.PDF_UNLOCK -> Icons.Rounded.LockOpen
     AppTool.VIDEO_TO_MP3 -> Icons.Rounded.AudioFile
+    AppTool.VIDEO_COMPRESSOR -> Icons.Rounded.Movie
     AppTool.SECURE_SHREDDER -> Icons.Rounded.DeleteForever
     AppTool.LOCAL_TRANSFER -> Icons.Rounded.SwapHoriz
     AppTool.QR_SCANNER -> Icons.Rounded.QrCodeScanner

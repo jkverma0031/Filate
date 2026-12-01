@@ -106,8 +106,9 @@ dependencies {
     implementation(libs.play.services.ads)
     implementation(libs.user.messaging.platform)
 
-    // Barcode / QR Encoding & Decoding
+    // Barcode / QR & ML Kit OCR Text Recognition
     implementation(libs.zxing.core)
+    implementation(libs.mlkit.text.recognition)
 
     // Test
     testImplementation(libs.junit)

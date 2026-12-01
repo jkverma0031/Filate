@@ -47,6 +47,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.rounded.DocumentScanner
+import com.chiezy.filemanager.ui.components.OcrResultDialog
+import com.chiezy.filemanager.ui.editor.ImageEditEngine
+import com.chiezy.filemanager.util.OcrTextExtractor
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -150,6 +154,8 @@ fun ImageViewerScreen(
     var showWallpaperSheet by remember { mutableStateOf(false) }
     var showDeleteSheet by remember { mutableStateOf(false) }
     var showInfoSheet by remember { mutableStateOf(false) }
+    var ocrText by remember { mutableStateOf<String?>(null) }
+    var isOcrExtracting by remember { mutableStateOf(false) }
 
     LaunchedEffect(showControls) {
         if (showControls) {
@@ -368,6 +374,26 @@ fun ImageViewerScreen(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TopGlassCircleButton(
+                        icon = Icons.Rounded.DocumentScanner,
+                        contentDescription = "OCR Text",
+                        highlighted = isOcrExtracting,
+                        onClick = {
+                            val file = currentFile ?: return@TopGlassCircleButton
+                            isOcrExtracting = true
+                            scope.launch(Dispatchers.IO) {
+                                val bmp = ImageEditEngine.loadOrientedBitmap(file.absolutePath, 2048)
+                                val text = if (bmp != null) {
+                                    OcrTextExtractor.recognizeTextFromBitmap(bmp)
+                                } else "Unable to load image for OCR"
+                                bmp?.recycle()
+                                withContext(Dispatchers.Main) {
+                                    isOcrExtracting = false
+                                    ocrText = text
+                                }
+                            }
+                        }
+                    )
                     if (imageFiles.size > 1) {
                         TopGlassCircleButton(
                             icon = if (isSlideshowPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -549,6 +575,13 @@ fun ImageViewerScreen(
         ImageDetailsBottomSheet(
             file = currentFile,
             onDismiss = { showInfoSheet = false }
+        )
+    }
+
+    ocrText?.let { text ->
+        OcrResultDialog(
+            extractedText = text,
+            onDismiss = { ocrText = null }
         )
     }
 }
