@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -27,6 +28,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -65,7 +68,10 @@ import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.BrandingWatermark
 import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -607,63 +613,12 @@ fun HomeScreen(
                         onImageEditorClick = { showEditorStartDialog = true },
                         onImgToPdfClick = { imagePickerLauncher.launch("image/*") },
                         onScanPdfClick = { launchScanPdf() },
-                        onWordToPdfClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.WORD_TO_PDF)) {
-                                onNavigateToDocToPdf("word")
-                            } else {
-                                lockedToolForSheet = AppTool.WORD_TO_PDF
-                            }
-                        },
-                        onDocxToPdfClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.DOCX_TO_PDF)) {
-                                onNavigateToDocToPdf("docx")
-                            } else {
-                                lockedToolForSheet = AppTool.DOCX_TO_PDF
-                            }
-                        },
-                        onMergePdfClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.PDF_MERGE)) {
-                                onNavigateToPdfMerge()
-                            } else {
-                                lockedToolForSheet = AppTool.PDF_MERGE
-                            }
-                        },
-                        onCompressClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.IMAGE_COMPRESS)) {
-                                onNavigateToImageCompress()
-                            } else {
-                                lockedToolForSheet = AppTool.IMAGE_COMPRESS
-                            }
-                        },
                         onBarcodeScannerClick = onNavigateToBarcodeScanner,
-                        onPdfEditorClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.PDF_EDITOR)) {
-                                onNavigateToUtilityTool(AppTool.PDF_EDITOR.id)
-                            } else {
-                                lockedToolForSheet = AppTool.PDF_EDITOR
-                            }
-                        },
-                        onPdfCompressClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.PDF_COMPRESSOR)) {
-                                onNavigateToUtilityTool(AppTool.PDF_COMPRESSOR.id)
-                            } else {
-                                lockedToolForSheet = AppTool.PDF_COMPRESSOR
-                            }
-                        },
-                        onWatermarkClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.IMAGE_WATERMARK)) {
-                                onNavigateToUtilityTool(AppTool.IMAGE_WATERMARK.id)
-                            } else {
-                                lockedToolForSheet = AppTool.IMAGE_WATERMARK
-                            }
-                        },
-                        onVideoToMp3Click = {
-                            if (subscriptionState.isToolUnlocked(AppTool.VIDEO_TO_MP3)) {
-                                onNavigateToUtilityTool(AppTool.VIDEO_TO_MP3.id)
-                            } else {
-                                lockedToolForSheet = AppTool.VIDEO_TO_MP3
-                            }
-                        }
+                        onNavigateToDocToPdf = onNavigateToDocToPdf,
+                        onNavigateToPdfMerge = onNavigateToPdfMerge,
+                        onNavigateToImageCompress = onNavigateToImageCompress,
+                        onNavigateToUtilityTool = onNavigateToUtilityTool,
+                        onLockedToolClick = { tool -> lockedToolForSheet = tool }
                     )
                 }
 
@@ -1661,140 +1616,245 @@ private fun ThemedHorizontalTile(
 
 // ──────────────── Tools Grid (4 per row, important tools only) ────────────────
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PdfToolsSection(
     subscriptionState: SubscriptionState,
     onImageEditorClick: () -> Unit,
     onImgToPdfClick: () -> Unit,
     onScanPdfClick: () -> Unit,
-    onWordToPdfClick: () -> Unit,
-    onDocxToPdfClick: () -> Unit,
-    onMergePdfClick: () -> Unit,
-    onCompressClick: () -> Unit,
     onBarcodeScannerClick: () -> Unit,
-    onPdfEditorClick: () -> Unit,
-    onPdfCompressClick: () -> Unit,
-    onWatermarkClick: () -> Unit,
-    onVideoToMp3Click: () -> Unit
+    onNavigateToDocToPdf: (String) -> Unit,
+    onNavigateToPdfMerge: () -> Unit,
+    onNavigateToImageCompress: () -> Unit,
+    onNavigateToUtilityTool: (String) -> Unit,
+    onLockedToolClick: (AppTool) -> Unit
 ) {
     val themeStyle = LocalThemeStyle.current
+    val pagerState = rememberPagerState(pageCount = { 2 })
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Row 1 (4 tools)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            CompactPdfToolTile(
-                icon = Icons.Default.PictureAsPdf,
-                iconTint = resolveTileColor(themeStyle, 0, Color(0xFFE53935)),
-                title = "Img to PDF",
-                isLocked = false,
-                onClick = onImgToPdfClick,
-                modifier = Modifier.weight(1f)
-            )
-            CompactPdfToolTile(
-                icon = Icons.Default.DocumentScanner,
-                iconTint = resolveTileColor(themeStyle, 1, Color(0xFF1E88E5)),
-                title = "Scan PDF",
-                isLocked = false,
-                onClick = onScanPdfClick,
-                modifier = Modifier.weight(1f)
-            )
-            CompactPdfToolTile(
-                icon = Icons.Default.Edit,
-                iconTint = resolveTileColor(themeStyle, 2, Color(0xFF8E24AA)),
-                title = "Img Editor",
-                isLocked = false,
-                onClick = onImageEditorClick,
-                modifier = Modifier.weight(1f)
-            )
-            CompactPdfToolTile(
-                icon = Icons.Default.Description,
-                iconTint = resolveTileColor(themeStyle, 3, Color(0xFF2B579A)),
-                title = "Word to PDF",
-                isLocked = !subscriptionState.isToolUnlocked(AppTool.WORD_TO_PDF),
-                onClick = onWordToPdfClick,
-                modifier = Modifier.weight(1f)
-            )
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth()
+        ) { page ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (page == 0) {
+                    // Page 1 (8 tools in 4x2 grid)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactPdfToolTile(
+                            icon = Icons.Default.PictureAsPdf,
+                            iconTint = resolveTileColor(themeStyle, 0, Color(0xFFE53935)),
+                            title = "Img to PDF",
+                            isLocked = false,
+                            onClick = onImgToPdfClick,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Default.DocumentScanner,
+                            iconTint = resolveTileColor(themeStyle, 1, Color(0xFF1E88E5)),
+                            title = "Scan PDF",
+                            isLocked = false,
+                            onClick = onScanPdfClick,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Default.Edit,
+                            iconTint = resolveTileColor(themeStyle, 2, Color(0xFF8E24AA)),
+                            title = "Img Editor",
+                            isLocked = false,
+                            onClick = onImageEditorClick,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Default.Description,
+                            iconTint = resolveTileColor(themeStyle, 3, Color(0xFF2B579A)),
+                            title = "Word to PDF",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.WORD_TO_PDF),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.WORD_TO_PDF)) onNavigateToDocToPdf("word")
+                                else onLockedToolClick(AppTool.WORD_TO_PDF)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactPdfToolTile(
+                            icon = Icons.Default.Description,
+                            iconTint = resolveTileColor(themeStyle, 4, Color(0xFF00897B)),
+                            title = "DOCX to PDF",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.DOCX_TO_PDF),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.DOCX_TO_PDF)) onNavigateToDocToPdf("docx")
+                                else onLockedToolClick(AppTool.DOCX_TO_PDF)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Default.PictureAsPdf,
+                            iconTint = resolveTileColor(themeStyle, 5, Color(0xFFD81B60)),
+                            title = "Merge PDF",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_MERGE),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.PDF_MERGE)) onNavigateToPdfMerge()
+                                else onLockedToolClick(AppTool.PDF_MERGE)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Default.Image,
+                            iconTint = resolveTileColor(themeStyle, 0, Color(0xFF43A047)),
+                            title = "Compress",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.IMAGE_COMPRESS),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.IMAGE_COMPRESS)) onNavigateToImageCompress()
+                                else onLockedToolClick(AppTool.IMAGE_COMPRESS)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Rounded.QrCodeScanner,
+                            iconTint = resolveTileColor(themeStyle, 1, Color(0xFFFB8C00)),
+                            title = "QR Scanner",
+                            isLocked = false,
+                            onClick = onBarcodeScannerClick,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    // Page 2 (6 tools in 4x2 grid)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactPdfToolTile(
+                            icon = Icons.Rounded.AutoFixHigh,
+                            iconTint = resolveTileColor(themeStyle, 2, Color(0xFFEC4899)),
+                            title = "PDF Editor",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_EDITOR),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.PDF_EDITOR)) onNavigateToUtilityTool(AppTool.PDF_EDITOR.id)
+                                else onLockedToolClick(AppTool.PDF_EDITOR)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Rounded.Compress,
+                            iconTint = resolveTileColor(themeStyle, 3, Color(0xFF10B981)),
+                            title = "PDF Size",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_COMPRESSOR),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.PDF_COMPRESSOR)) onNavigateToUtilityTool(AppTool.PDF_COMPRESSOR.id)
+                                else onLockedToolClick(AppTool.PDF_COMPRESSOR)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Rounded.BrandingWatermark,
+                            iconTint = resolveTileColor(themeStyle, 4, Color(0xFF8B5CF6)),
+                            title = "Watermark",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.IMAGE_WATERMARK),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.IMAGE_WATERMARK)) onNavigateToUtilityTool(AppTool.IMAGE_WATERMARK.id)
+                                else onLockedToolClick(AppTool.IMAGE_WATERMARK)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Rounded.Headphones,
+                            iconTint = resolveTileColor(themeStyle, 5, Color(0xFFD81B60)),
+                            title = "Video to MP3",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.VIDEO_TO_MP3),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.VIDEO_TO_MP3)) onNavigateToUtilityTool(AppTool.VIDEO_TO_MP3.id)
+                                else onLockedToolClick(AppTool.VIDEO_TO_MP3)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactPdfToolTile(
+                            icon = Icons.Rounded.Slideshow,
+                            iconTint = resolveTileColor(themeStyle, 0, Color(0xFFD97706)),
+                            title = "PPT to PDF",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.PPT_TO_PDF),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.PPT_TO_PDF)) onNavigateToUtilityTool(AppTool.PPT_TO_PDF.id)
+                                else onLockedToolClick(AppTool.PPT_TO_PDF)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Rounded.Image,
+                            iconTint = resolveTileColor(themeStyle, 1, Color(0xFF0EA5E9)),
+                            title = "PDF to Img",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_TO_IMAGES),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.PDF_TO_IMAGES)) onNavigateToUtilityTool(AppTool.PDF_TO_IMAGES.id)
+                                else onLockedToolClick(AppTool.PDF_TO_IMAGES)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Rounded.DriveFileRenameOutline,
+                            iconTint = resolveTileColor(themeStyle, 2, Color(0xFF00897B)),
+                            title = "Batch Rename",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.BATCH_RENAMER),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.BATCH_RENAMER)) onNavigateToUtilityTool(AppTool.BATCH_RENAMER.id)
+                                else onLockedToolClick(AppTool.BATCH_RENAMER)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactPdfToolTile(
+                            icon = Icons.Rounded.DeleteSweep,
+                            iconTint = resolveTileColor(themeStyle, 3, Color(0xFFEF4444)),
+                            title = "Shredder",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.SECURE_SHREDDER),
+                            onClick = {
+                                if (subscriptionState.isToolUnlocked(AppTool.SECURE_SHREDDER)) onNavigateToUtilityTool(AppTool.SECURE_SHREDDER.id)
+                                else onLockedToolClick(AppTool.SECURE_SHREDDER)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
         }
 
-        // Row 2 (4 tools)
+        // Pager Indicator Dots (Page 1 / Page 2)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            CompactPdfToolTile(
-                icon = Icons.Default.Description,
-                iconTint = resolveTileColor(themeStyle, 4, Color(0xFF00897B)),
-                title = "DOCX to PDF",
-                isLocked = !subscriptionState.isToolUnlocked(AppTool.DOCX_TO_PDF),
-                onClick = onDocxToPdfClick,
-                modifier = Modifier.weight(1f)
-            )
-            CompactPdfToolTile(
-                icon = Icons.Default.PictureAsPdf,
-                iconTint = resolveTileColor(themeStyle, 5, Color(0xFFD81B60)),
-                title = "Merge PDF",
-                isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_MERGE),
-                onClick = onMergePdfClick,
-                modifier = Modifier.weight(1f)
-            )
-            CompactPdfToolTile(
-                icon = Icons.Default.Image,
-                iconTint = resolveTileColor(themeStyle, 0, Color(0xFF43A047)),
-                title = "Compress",
-                isLocked = !subscriptionState.isToolUnlocked(AppTool.IMAGE_COMPRESS),
-                onClick = onCompressClick,
-                modifier = Modifier.weight(1f)
-            )
-            CompactPdfToolTile(
-                icon = Icons.Rounded.QrCodeScanner,
-                iconTint = resolveTileColor(themeStyle, 1, Color(0xFFFB8C00)),
-                title = "QR Scanner",
-                isLocked = false,
-                onClick = onBarcodeScannerClick,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Row 3 (4 tools — 4x3 flagship grid)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            CompactPdfToolTile(
-                icon = Icons.Rounded.AutoFixHigh,
-                iconTint = resolveTileColor(themeStyle, 2, Color(0xFFEC4899)),
-                title = "PDF Editor",
-                isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_EDITOR),
-                onClick = onPdfEditorClick,
-                modifier = Modifier.weight(1f)
-            )
-            CompactPdfToolTile(
-                icon = Icons.Rounded.Compress,
-                iconTint = resolveTileColor(themeStyle, 3, Color(0xFF10B981)),
-                title = "PDF Size",
-                isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_COMPRESSOR),
-                onClick = onPdfCompressClick,
-                modifier = Modifier.weight(1f)
-            )
-            CompactPdfToolTile(
-                icon = Icons.Rounded.BrandingWatermark,
-                iconTint = resolveTileColor(themeStyle, 4, Color(0xFF8B5CF6)),
-                title = "Watermark",
-                isLocked = !subscriptionState.isToolUnlocked(AppTool.IMAGE_WATERMARK),
-                onClick = onWatermarkClick,
-                modifier = Modifier.weight(1f)
-            )
-            CompactPdfToolTile(
-                icon = Icons.Rounded.Headphones,
-                iconTint = resolveTileColor(themeStyle, 5, Color(0xFFD81B60)),
-                title = "Video to MP3",
-                isLocked = !subscriptionState.isToolUnlocked(AppTool.VIDEO_TO_MP3),
-                onClick = onVideoToMp3Click,
-                modifier = Modifier.weight(1f)
-            )
+            repeat(2) { pageIdx ->
+                val isSelected = pagerState.currentPage == pageIdx
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 3.dp)
+                        .size(if (isSelected) 7.dp else 5.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                        )
+                )
+            }
         }
     }
 }
