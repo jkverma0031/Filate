@@ -902,6 +902,15 @@ private fun StagedPdfsPreviewSection(
                                                 onDrag = { change, dragAmount ->
                                                     change.consume()
                                                     dragOffsetY += dragAmount.y
+                                                    val rowHeightPx = with(density) { 56.dp.toPx() }
+                                                    val indexShift = (dragOffsetY / rowHeightPx).roundToInt()
+                                                    val targetIndex = (draggedIndex + indexShift).coerceIn(0, files.lastIndex)
+                                                    if (targetIndex != draggedIndex) {
+                                                        val moved = files.removeAt(draggedIndex)
+                                                        files.add(targetIndex, moved)
+                                                        dragOffsetY -= (targetIndex - draggedIndex) * rowHeightPx
+                                                        draggedIndex = targetIndex
+                                                    }
                                                     if (dragOffsetY > 110f) {
                                                         scope.launch { listState.animateScrollBy(35f) }
                                                     } else if (dragOffsetY < -110f) {

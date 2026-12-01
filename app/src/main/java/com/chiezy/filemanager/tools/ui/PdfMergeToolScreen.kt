@@ -39,12 +39,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.MergeType
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -411,6 +414,7 @@ fun PdfMergeToolScreen(
         if (showSeeAllSheet) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             val listState = rememberLazyListState()
+            val density = LocalDensity.current
             var draggedIndex by remember { mutableIntStateOf(-1) }
             var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
@@ -466,7 +470,7 @@ fun PdfMergeToolScreen(
                                         contentDescription = "Drag to reorder",
                                         tint = Color(0xFFEF4444),
                                         modifier = Modifier
-                                            .padding(end = 8.dp)
+                                            .padding(end = 6.dp)
                                             .size(24.dp)
                                             .pointerInput(idx, selectedPdfs.size) {
                                                 detectDragGestures(
@@ -485,30 +489,52 @@ fun PdfMergeToolScreen(
                                                     onDrag = { change, dragAmount ->
                                                         change.consume()
                                                         dragOffsetY += dragAmount.y
-                                                        val threshold = 68f
-                                                        if (dragOffsetY > threshold && draggedIndex < selectedPdfs.lastIndex) {
-                                                            val curr = draggedIndex
-                                                            val target = curr + 1
-                                                            val tmp = selectedPdfs[curr]
-                                                            selectedPdfs[curr] = selectedPdfs[target]
-                                                            selectedPdfs[target] = tmp
-                                                            draggedIndex = target
-                                                            dragOffsetY = 0f
-                                                            scope.launch { listState.animateScrollBy(60f) }
-                                                        } else if (dragOffsetY < -threshold && draggedIndex > 0) {
-                                                            val curr = draggedIndex
-                                                            val target = curr - 1
-                                                            val tmp = selectedPdfs[curr]
-                                                            selectedPdfs[curr] = selectedPdfs[target]
-                                                            selectedPdfs[target] = tmp
-                                                            draggedIndex = target
-                                                            dragOffsetY = 0f
-                                                            scope.launch { listState.animateScrollBy(-60f) }
+                                                        val rowHeightPx = with(density) { 56.dp.toPx() }
+                                                        val indexShift = (dragOffsetY / rowHeightPx).roundToInt()
+                                                        val targetIndex = (draggedIndex + indexShift).coerceIn(0, selectedPdfs.lastIndex)
+                                                        if (targetIndex != draggedIndex) {
+                                                            val moved = selectedPdfs.removeAt(draggedIndex)
+                                                            selectedPdfs.add(targetIndex, moved)
+                                                            dragOffsetY -= (targetIndex - draggedIndex) * rowHeightPx
+                                                            draggedIndex = targetIndex
+                                                        }
+                                                        if (dragOffsetY > 110f) {
+                                                            scope.launch { listState.animateScrollBy(35f) }
+                                                        } else if (dragOffsetY < -110f) {
+                                                            scope.launch { listState.animateScrollBy(-35f) }
                                                         }
                                                     }
                                                 )
                                             }
                                     )
+
+                                    // Up / Down Step Arrows for 1-step adjustments
+                                    Column {
+                                        IconButton(
+                                            onClick = {
+                                                if (idx > 0) {
+                                                    val moved = selectedPdfs.removeAt(idx)
+                                                    selectedPdfs.add(idx - 1, moved)
+                                                }
+                                            },
+                                            enabled = idx > 0,
+                                            modifier = Modifier.size(20.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move Up", modifier = Modifier.size(14.dp))
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                if (idx < selectedPdfs.lastIndex) {
+                                                    val moved = selectedPdfs.removeAt(idx)
+                                                    selectedPdfs.add(idx + 1, moved)
+                                                }
+                                            },
+                                            enabled = idx < selectedPdfs.lastIndex,
+                                            modifier = Modifier.size(20.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move Down", modifier = Modifier.size(14.dp))
+                                        }
+                                    }
 
                                     Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(10.dp))
