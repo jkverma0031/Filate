@@ -11,7 +11,6 @@ object ToolRegistry {
     val paidTools: List<AppTool> = allTools.filter { !it.isFreeByDefault }
 
     private val universalFileToolSet = listOf(
-        AppTool.BATCH_RENAMER,
         AppTool.SECURE_SHREDDER
     )
 

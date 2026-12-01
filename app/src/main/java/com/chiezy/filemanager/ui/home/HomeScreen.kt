@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.MergeType
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
@@ -1759,11 +1760,11 @@ private fun PdfToolsSection(
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.Rounded.PhotoLibrary,
+                            icon = Icons.Rounded.Transform,
                             iconTint = resolveTileColor(themeStyle, 4, Color(0xFF0EA5E9)),
-                            title = "PDF Images",
-                            isLocked = !subscriptionState.isToolUnlocked(AppTool.PDF_TO_IMAGES),
-                            onClick = { onNavigateToUtilityTool(AppTool.PDF_TO_IMAGES.id) },
+                            title = "Img Converter",
+                            isLocked = !subscriptionState.isToolUnlocked(AppTool.IMAGE_FORMAT_CONVERTER),
+                            onClick = { onNavigateToUtilityTool(AppTool.IMAGE_FORMAT_CONVERTER.id) },
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
@@ -1797,11 +1798,11 @@ private fun PdfToolsSection(
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(
-                            icon = Icons.Rounded.DriveFileRenameOutline,
+                            icon = Icons.Rounded.QrCodeScanner,
                             iconTint = resolveTileColor(themeStyle, 2, Color(0xFF00897B)),
-                            title = "Batch Rename",
-                            isLocked = !subscriptionState.isToolUnlocked(AppTool.BATCH_RENAMER),
-                            onClick = { onNavigateToUtilityTool(AppTool.BATCH_RENAMER.id) },
+                            title = "QR Scanner",
+                            isLocked = false,
+                            onClick = onBarcodeScannerClick,
                             modifier = Modifier.weight(1f)
                         )
                         CompactPdfToolTile(

@@ -138,17 +138,6 @@ enum class AppTool(
     ),
 
     // ── File Utilities ──
-    BATCH_RENAMER(
-        id = "batch_renamer",
-        displayName = "Batch File Renamer",
-        shortDescription = "Rename multiple files using prefix, suffix, numbering, or replace rules",
-        category = ToolCategory.FILE_UTILITIES,
-        isFreeByDefault = false,
-        priceInr = 99,
-        playProductId = "tool_batch_renamer",
-        supportedExtensions = setOf("*"),
-        supportsMultiInput = true
-    ),
     SECURE_SHREDDER(
         id = "secure_shredder",
         displayName = "Secure File Shredder",

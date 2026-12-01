@@ -70,7 +70,7 @@ import java.io.File
  */
 object ToolStudioColors {
     val canvasBg: Color
-        @Composable get() = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+        @Composable get() = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
 
     val surfaceContainer: Color
         @Composable get() = MaterialTheme.colorScheme.surfaceContainer

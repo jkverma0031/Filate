@@ -339,7 +339,6 @@ fun AppNavHost(
                         AppTool.PDF_TO_IMAGES,
                         AppTool.PDF_EDITOR,
                         AppTool.VIDEO_TO_MP3,
-                        AppTool.BATCH_RENAMER,
                         AppTool.SECURE_SHREDDER -> navController.navigate(UtilityToolRoute(toolId = tool.id))
                         AppTool.QR_SCANNER -> navController.navigate(BarcodeScannerRoute)
                         else -> {

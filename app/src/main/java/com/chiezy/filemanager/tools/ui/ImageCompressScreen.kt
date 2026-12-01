@@ -79,6 +79,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
@@ -102,7 +103,7 @@ fun ImageCompressScreen(
     val scope = rememberCoroutineScope()
 
     val selectedImages = remember { mutableStateListOf<BatchImageItem>() }
-    var selectedMode by remember { mutableStateOf("Balanced") } // Low Compression, Balanced, High Compression, Extreme Compression
+    var selectedMode by remember { mutableStateOf("Balanced") } // Low, Balanced, High
     var customPrefix by remember { mutableStateOf("") }
 
     var destDir by remember {
@@ -156,9 +157,8 @@ fun ImageCompressScreen(
 
     val totalOriginalBytes = remember(selectedImages.size) { selectedImages.sumOf { it.sizeBytes } }
     val qualityValue = when (selectedMode) {
-        "Low Compression" -> 85
-        "High Compression" -> 45
-        "Extreme Compression" -> 25
+        "Low" -> 85
+        "High" -> 45
         else -> 70 // Balanced
     }
 
@@ -233,7 +233,7 @@ fun ImageCompressScreen(
         title = "Image Compressor",
         icon = Icons.Rounded.PhotoSizeSelectLarge,
         accentColor = Color(0xFF0EA5E9),
-        shortDescription = "Compress photo file sizes offline using 4 discrete compression modes with immediate output size estimates.",
+        shortDescription = "Compress photo file sizes offline using 3 side-by-side compression modes with live estimated size display.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
         dockedActionContent = {
@@ -330,7 +330,7 @@ fun ImageCompressScreen(
             }
         }
 
-        // Section 2: Output Settings Card (4 Discrete Modes + Estimated Size Banner)
+        // Section 2: Separate Compression Mode Tile (3 Side-by-Side Modes + Estimated Size Banner)
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -339,32 +339,67 @@ fun ImageCompressScreen(
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Compression Mode", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
 
-                // 4 Discrete Modes
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "Low Compression" to "High quality · Small file reduction (~85%)",
-                        "Balanced" to "Recommended · Optimal quality & size (~70%)",
-                        "High Compression" to "Smaller size · Slight quality change (~45%)",
-                        "Extreme Compression" to "Max size reduction · Web & email (~25%)"
-                    ).forEach { (modeLabel, desc) ->
+                // 3 Modes Side-by-Side in a Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("Low", "Balanced", "High").forEach { modeLabel ->
                         FilterChip(
                             selected = selectedMode == modeLabel,
                             onClick = { selectedMode = modeLabel },
                             enabled = !isProcessing,
-                            label = {
-                                Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                                    Text(modeLabel, fontWeight = FontWeight.Bold)
-                                    Text(desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                            label = { Text(modeLabel, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 2.dp)) },
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
+
+                // Estimated Size Banner inside Compression Mode Tile
+                if (selectedImages.isNotEmpty()) {
+                    val savedPct = (((totalOriginalBytes - estimatedCompressedBytes).toFloat() / totalOriginalBytes) * 100f).roundToInt().coerceIn(5, 88)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF0EA5E9).copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, Color(0xFF0EA5E9).copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("Original Total", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(FormatUtils.formatBytes(totalOriginalBytes), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                            }
+                            Text("→", style = MaterialTheme.typography.titleMedium, color = Color(0xFF0EA5E9), fontWeight = FontWeight.Bold)
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("Estimated (-$savedPct%)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF0EA5E9), fontWeight = FontWeight.SemiBold)
+                                Text("~${FormatUtils.formatBytes(estimatedCompressedBytes)}", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleSmall, color = Color(0xFF0EA5E9))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 3: Separate Output Settings Tile (Filename Prefix + Save Location)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Output Settings", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
 
                 OutlinedTextField(
                     value = customPrefix,
@@ -384,33 +419,6 @@ fun ImageCompressScreen(
             }
         }
 
-        // Estimated Size Banner
-        if (selectedImages.isNotEmpty()) {
-            val savedPct = (((totalOriginalBytes - estimatedCompressedBytes).toFloat() / totalOriginalBytes) * 100f).roundToInt().coerceIn(5, 88)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xFF0EA5E9).copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, Color(0xFF0EA5E9).copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("Original Total", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(FormatUtils.formatBytes(totalOriginalBytes), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    }
-                    Text("→", style = MaterialTheme.typography.titleLarge, color = Color(0xFF0EA5E9))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("Estimated Total (-$savedPct%)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF0EA5E9), fontWeight = FontWeight.SemiBold)
-                        Text("~${FormatUtils.formatBytes(estimatedCompressedBytes)}", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium, color = Color(0xFF0EA5E9))
-                    }
-                }
-            }
-        }
-
         if (isProcessing) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
@@ -424,7 +432,7 @@ fun ImageCompressScreen(
             }
         }
 
-        // Section 3: Completed Outputs List
+        // Completed Outputs List
         CompletedOutputsSection(outputs = compressedOutputs, accentColor = Color(0xFF0EA5E9))
     }
 

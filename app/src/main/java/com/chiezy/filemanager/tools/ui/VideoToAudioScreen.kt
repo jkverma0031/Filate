@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -96,7 +97,8 @@ fun VideoToAudioScreen(
     val scope = rememberCoroutineScope()
 
     val selectedVideos = remember { mutableStateListOf<PickedVideoItem>() }
-    var audioFormat by remember { mutableStateOf("M4A") } // M4A (Universal), AAC, WAV
+    var audioFormat by remember { mutableStateOf("MP3") } // MP3, M4A, AAC, WAV
+    var customPrefix by remember { mutableStateOf("") }
 
     var startTimeMs by remember { mutableLongStateOf(0L) }
     var endTimeMs by remember { mutableLongStateOf(0L) }
@@ -165,8 +167,8 @@ fun VideoToAudioScreen(
                     progress = (idx.toFloat() / count.toFloat()).coerceIn(0f, 1f)
                 }
 
-                val ext = audioFormat.lowercase()
-                val base = item.name.substringBeforeLast(".")
+                val ext = if (audioFormat == "MP3") "mp3" else audioFormat.lowercase()
+                val base = if (customPrefix.isNotBlank()) customPrefix.trim() else item.name.substringBeforeLast(".")
                 val outFile = FileUtils.getNonConflictingFile(outFolder, "${base}_audio.$ext")
 
                 val tempVideo = File(context.cacheDir, "temp_extract_${System.currentTimeMillis()}.mp4")
@@ -223,7 +225,7 @@ fun VideoToAudioScreen(
         title = "Video to MP3 & Audio",
         icon = Icons.Rounded.AudioFile,
         accentColor = Color(0xFFD81B60),
-        shortDescription = "Extract clean M4A, AAC, or WAV audio tracks from videos with playable, fully compliant audio output.",
+        shortDescription = "Extract clean MP3, M4A, AAC, or WAV audio tracks from videos with playable, fully compliant audio output.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
         dockedActionContent = {
@@ -246,7 +248,7 @@ fun VideoToAudioScreen(
             }
         }
     ) {
-        // File Picker
+        // Section 1: File Picker Card
         TallFilePickerCard(
             title = if (selectedVideos.isEmpty()) "Select Video File(s)" else "${selectedVideos.size} Video(s) Selected",
             subtitle = if (selectedVideos.isEmpty()) "Tap to pick video files (single or batch)" else "Total ${FormatUtils.formatBytes(totalBytes)}",
@@ -256,61 +258,67 @@ fun VideoToAudioScreen(
             onClick = { multiPicker.launch("video/*") }
         )
 
-        if (selectedVideos.isNotEmpty()) {
-            // Settings Card: Audio Format & Options
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth()
+        // Section 2: Audio Output Settings Card (ALWAYS VISIBLE)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text("Audio Output Settings", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text("Audio Output Settings", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Audio Format (Playable Native Containers)", style = MaterialTheme.typography.labelLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("M4A", "AAC", "WAV").forEach { fmt ->
-                                FilterChip(
-                                    selected = audioFormat == fmt,
-                                    onClick = { audioFormat = fmt },
-                                    enabled = !isProcessing,
-                                    label = { Text(fmt, fontWeight = FontWeight.Bold) }
-                                )
-                            }
-                        }
-                    }
-
-                    if (selectedVideos.size == 1 && selectedVideos.first().durationMs > 2000L) {
-                        val singleVid = selectedVideos.first()
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Trim Range (Optional Clip)", style = MaterialTheme.typography.labelLarge)
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Start: ${FormatUtils.formatDuration(startTimeMs)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                Text("End: ${FormatUtils.formatDuration(endTimeMs)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                            }
-                            ModernSleekSlider(
-                                value = startTimeMs.toFloat(),
-                                onValueChange = { if (it < endTimeMs - 1000f) startTimeMs = it.toLong() },
-                                valueRange = 0f..singleVid.durationMs.toFloat(),
-                                activeColor = Color(0xFFD81B60),
-                                modifier = Modifier.fillMaxWidth()
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Audio Format", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("MP3", "M4A", "AAC", "WAV").forEach { fmt ->
+                            FilterChip(
+                                selected = audioFormat == fmt,
+                                onClick = { audioFormat = fmt },
+                                enabled = !isProcessing,
+                                label = { Text(fmt, fontWeight = FontWeight.Bold) }
                             )
                         }
                     }
                 }
-            }
 
-            // Save Location Card
-            ToolSaveLocationRow(
-                dir = destDir,
-                accentColor = Color(0xFFD81B60),
-                enabled = !isProcessing,
-                onChangeClick = { showFolderPicker = true }
-            )
+                OutlinedTextField(
+                    value = customPrefix,
+                    onValueChange = { customPrefix = it },
+                    label = { Text("Output Audio Name Prefix (Optional)") },
+                    singleLine = true,
+                    enabled = !isProcessing,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (selectedVideos.size == 1 && selectedVideos.first().durationMs > 2000L) {
+                    val singleVid = selectedVideos.first()
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Trim Range (Optional Clip)", style = MaterialTheme.typography.labelLarge)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Start: ${FormatUtils.formatDuration(startTimeMs)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text("End: ${FormatUtils.formatDuration(endTimeMs)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                        ModernSleekSlider(
+                            value = startTimeMs.toFloat(),
+                            onValueChange = { if (it < endTimeMs - 1000f) startTimeMs = it.toLong() },
+                            valueRange = 0f..singleVid.durationMs.toFloat(),
+                            activeColor = Color(0xFFD81B60),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                ToolSaveLocationRow(
+                    dir = destDir,
+                    accentColor = Color(0xFFD81B60),
+                    enabled = !isProcessing,
+                    onChangeClick = { showFolderPicker = true }
+                )
+            }
         }
 
         if (isProcessing) {
@@ -326,7 +334,7 @@ fun VideoToAudioScreen(
             }
         }
 
-        // Custom Playable Completed Outputs Section with MediaPlayer Preview
+        // Section 3: Completed Outputs List with MediaPlayer Preview
         if (extractedOutputs.isNotEmpty()) {
             AudioOutputsSection(outputs = extractedOutputs)
         }

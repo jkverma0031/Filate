@@ -17,7 +17,6 @@ fun UtilityToolRouterScreen(
         AppTool.PDF_EDITOR.id -> PdfEditorLauncherScreen(onNavigateBack, onOpenPdf, onNavigateToPremium)
         AppTool.PPT_TO_PDF.id -> PptToPdfScreen(onNavigateBack, onOpenPdf, onNavigateToPremium)
         AppTool.VIDEO_TO_MP3.id -> VideoToAudioScreen(onNavigateBack, onNavigateToPremium)
-        AppTool.BATCH_RENAMER.id -> BatchRenamerScreen(onNavigateBack, onNavigateToPremium)
         AppTool.SECURE_SHREDDER.id -> SecureShredderScreen(onNavigateBack, onNavigateToPremium)
         else -> ImageConverterScreen(onNavigateBack, onNavigateToPremium)
     }

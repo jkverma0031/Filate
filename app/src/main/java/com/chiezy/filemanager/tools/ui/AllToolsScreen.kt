@@ -371,7 +371,6 @@ private fun toolIcon(tool: AppTool): ImageVector = when (tool) {
     AppTool.PDF_EDITOR -> Icons.Rounded.EditNote
     AppTool.PDF_TO_IMAGES -> Icons.Rounded.PhotoLibrary
     AppTool.VIDEO_TO_MP3 -> Icons.Rounded.AudioFile
-    AppTool.BATCH_RENAMER -> Icons.Rounded.DriveFileRenameOutline
     AppTool.SECURE_SHREDDER -> Icons.Rounded.DeleteForever
     AppTool.LOCAL_TRANSFER -> Icons.Rounded.SwapHoriz
     AppTool.QR_SCANNER -> Icons.Rounded.QrCodeScanner
