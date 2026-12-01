@@ -150,6 +150,18 @@ fun FileItemGrid(
 
                     // Video Duration Badge on Bottom Right Corner
                     if (item.category == FileCategory.VIDEOS) {
+                        val videoDurationText by produceState(initialValue = "...", key1 = item.path) {
+                            value = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val retriever = android.media.MediaMetadataRetriever()
+                                    retriever.setDataSource(item.path)
+                                    val time = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                                    retriever.release()
+                                    if (time > 0) FormatUtils.formatDuration(time) else "00:00"
+                                }.getOrDefault("00:00")
+                            }
+                        }
+
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = Color.Black.copy(alpha = 0.72f),
@@ -160,17 +172,17 @@ fun FileItemGrid(
                             Row(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.PlayArrow,
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(11.dp)
                                 )
                                 Text(
-                                    text = "VIDEO",
-                                    fontSize = 9.sp,
+                                    text = videoDurationText,
+                                    fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )

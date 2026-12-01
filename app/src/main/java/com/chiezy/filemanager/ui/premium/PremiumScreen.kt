@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,11 +57,6 @@ import com.chiezy.filemanager.data.model.SubscriptionPlan
 import com.chiezy.filemanager.data.model.SubscriptionState
 import kotlinx.coroutines.launch
 
-/**
- * Compact Single-Page Premium Screen.
- * Solid background with Free vs Pro comparison table.
- * Fits 100% on screen with ZERO scrolling required!
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PremiumScreen(
@@ -104,7 +101,7 @@ fun PremiumScreen(
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // ── Top Crown Header ──
+            // ── Top Header ──
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -147,107 +144,179 @@ fun PremiumScreen(
                 }
             }
 
-            // ── Free vs Pro Comparison Table ──
+            // ── Two Sides Comparison Card (Free vs Pro) ──
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     // Header Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Features", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1.2f))
-                        Text("Free", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                        Text("Pro", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = goldAccent, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                        // Free Side
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer
+                            ) {
+                                Text(
+                                    text = "FREE",
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(24.dp)
+                        )
+
+                        // Pro Side
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = goldAccent
+                            ) {
+                                Text(
+                                    text = "PRO",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
 
+                    Spacer(modifier = Modifier.height(10.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    FeatureCompareRow("All 16+ Tools", "With Ads", "Ad-Free & Unlimited", goldAccent)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-
-                    FeatureCompareRow("Designer Themes", "Classic Only", "All 20+ Themes", goldAccent)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-
-                    FeatureCompareRow("Ad Experience", "Contains Ads", "100% Ad-Free", goldAccent)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-
-                    FeatureCompareRow("Storage Access", "Internal & SD", "All Drives & USB OTG", goldAccent)
-                }
-            }
-
-            // ── 3 Plan Cards Row ──
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SubscriptionPlan.entries.forEach { plan ->
-                    val isSelected = selectedPlan == plan
-                    val playPrice = subProducts[plan]?.subscriptionOfferDetails
-                        ?.firstOrNull()?.pricingPhases?.pricingPhaseList
-                        ?.lastOrNull()?.formattedPrice ?: plan.priceDisplay
-
-                    Surface(
-                        onClick = { selectedPlan = plan },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) goldAccent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(
-                            width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) goldAccent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        ),
-                        modifier = Modifier.weight(1f)
-                    ) {
+                    // Feature List Rows
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        // Free Points
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (plan.badge != null) {
-                                Surface(shape = CircleShape, color = goldAccent) {
-                                    Text(
-                                        text = plan.badge,
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.Black,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = plan.title.substringBefore(" "),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = playPrice,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (isSelected) goldAccent else MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = plan.periodLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 9.sp
-                            )
+                            PlanPointRow("Basic File Management", isPro = false)
+                            PlanPointRow("Ad-Supported Tools", isPro = false)
+                            PlanPointRow("Classic Theme Only", isPro = false)
+                            PlanPointRow("Standard Processing", isPro = false)
+                        }
+
+                        // Pro Points
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PlanPointRow("All 11 Pro Tools Unlocked", isPro = true, accent = goldAccent)
+                            PlanPointRow("100% Ad-Free Experience", isPro = true, accent = goldAccent)
+                            PlanPointRow("All 20+ Premium Themes", isPro = true, accent = goldAccent)
+                            PlanPointRow("Priority High-Speed Processing", isPro = true, accent = goldAccent)
                         }
                     }
                 }
             }
 
-            // ── CTA Action Button ──
+            // ── 3 Subscription Options (Weekly, Monthly, Yearly) - Equal Size & Height ──
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Select Subscription Plan",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SubscriptionPlan.entries.forEach { plan ->
+                        val isSelected = selectedPlan == plan
+                        val playPrice = subProducts[plan]?.subscriptionOfferDetails
+                            ?.firstOrNull()?.pricingPhases?.pricingPhaseList
+                            ?.lastOrNull()?.formattedPrice ?: plan.priceDisplay
+
+                        Surface(
+                            onClick = { selectedPlan = plan },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isSelected) goldAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) goldAccent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(88.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                if (plan.badge != null) {
+                                    Surface(shape = CircleShape, color = goldAccent) {
+                                        Text(
+                                            text = plan.badge,
+                                            fontSize = 7.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.Black,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                }
+
+                                Text(
+                                    text = plan.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                Text(
+                                    text = playPrice,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isSelected) goldAccent else MaterialTheme.colorScheme.onSurface
+                                )
+
+                                Text(
+                                    text = plan.periodLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 9.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Subscription CTA Action Button ──
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -261,7 +330,7 @@ fun PremiumScreen(
                                 Toast.makeText(context, "Subscription cancelled", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("Cancel Subscription")
@@ -275,15 +344,15 @@ fun PremiumScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .height(50.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = goldAccent,
                             contentColor = Color.Black
                         )
                     ) {
-                        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Start 3-Day Free Trial",
                             style = MaterialTheme.typography.titleMedium,
@@ -305,40 +374,29 @@ fun PremiumScreen(
 }
 
 @Composable
-private fun FeatureCompareRow(
-    label: String,
-    freeVal: String,
-    proVal: String,
-    accent: Color
+private fun PlanPointRow(
+    text: String,
+    isPro: Boolean,
+    accent: Color = MaterialTheme.colorScheme.primary
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1.2f)
+        Icon(
+            imageVector = if (isPro) Icons.Rounded.Check else Icons.Rounded.Close,
+            contentDescription = null,
+            tint = if (isPro) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.size(14.dp)
         )
         Text(
-            text = freeVal,
+            text = text,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f),
-            fontSize = 10.sp
-        )
-        Text(
-            text = proVal,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = accent,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f),
-            fontSize = 10.sp
+            fontWeight = if (isPro) FontWeight.Bold else FontWeight.Normal,
+            color = if (isPro) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 10.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

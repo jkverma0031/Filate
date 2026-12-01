@@ -142,6 +142,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1823,7 +1824,7 @@ private fun PdfToolsSection(
                         }
                     }
                     else -> {
-                        // Page 3 (New Tools in 4x2 grid with empty second row)
+                        // Page 3 (3 visible tools + invisible tiles for 100% exact 4x2 grid height parity)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1852,16 +1853,31 @@ private fun PdfToolsSection(
                                 onClick = { onNavigateToUtilityTool(AppTool.VIDEO_COMPRESSOR.id) },
                                 modifier = Modifier.weight(1f)
                             )
-                            Spacer(modifier = Modifier.weight(1f))
+                            CompactPdfToolTile(
+                                icon = Icons.Rounded.Lock,
+                                iconTint = Color.Transparent,
+                                title = "Placeholder",
+                                isLocked = false,
+                                onClick = {},
+                                modifier = Modifier.weight(1f).alpha(0f)
+                            )
                         }
 
-                        // Empty second row to maintain the 4x2 grid height and footprint
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .alpha(0f),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             repeat(4) {
-                                Spacer(modifier = Modifier.weight(1f).height(62.dp))
+                                CompactPdfToolTile(
+                                    icon = Icons.Rounded.Lock,
+                                    iconTint = Color.Transparent,
+                                    title = "Placeholder",
+                                    isLocked = false,
+                                    onClick = {},
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }

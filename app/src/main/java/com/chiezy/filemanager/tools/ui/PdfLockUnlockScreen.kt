@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -82,6 +83,7 @@ fun PdfLockUnlockScreen(
     var pdfFileName by remember { mutableStateOf("") }
     var pdfTotalPages by remember { mutableStateOf(0) }
     var pdfSizeBytes by remember { mutableStateOf(0L) }
+    var isSelectedPdfNotEncrypted by remember { mutableStateOf(false) }
 
     var passwordText by remember { mutableStateOf("") }
     var confirmPasswordText by remember { mutableStateOf("") }
@@ -129,15 +131,7 @@ fun PdfLockUnlockScreen(
                 false
             }
 
-            // In Unlock Mode, if PDF is NOT encrypted/password protected, reject and warn user!
-            if (!isLockMode && !isEncrypted && parseSuccess) {
-                Toast.makeText(context, "This PDF is not password protected.", Toast.LENGTH_LONG).show()
-                selectedPdfUri = null
-                pdfFileName = ""
-                pdfTotalPages = 0
-                return@rememberLauncherForActivityResult
-            }
-
+            isSelectedPdfNotEncrypted = !isLockMode && !isEncrypted && parseSuccess
             selectedPdfUri = uri
             pdfFileName = name
             pdfTotalPages = totalPgs
@@ -149,7 +143,7 @@ fun PdfLockUnlockScreen(
 
     fun performOperation() {
         val uri = selectedPdfUri ?: return
-        if (passwordText.isBlank()) {
+        if (isLockMode && passwordText.isBlank()) {
             Toast.makeText(context, "Please enter password", Toast.LENGTH_SHORT).show()
             return
         }
@@ -167,30 +161,40 @@ fun PdfLockUnlockScreen(
         resultOutputs.clear()
 
         scope.launch(Dispatchers.IO) {
-            val ok = runCatching {
-                context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        val doc = PdfDocument()
-                        val totalPgs = renderer.pageCount.coerceAtLeast(1)
-                        for (i in 0 until totalPgs) {
-                            renderer.openPage(i).use { page ->
-                                val bmp = android.graphics.Bitmap.createBitmap(page.width * 2, page.height * 2, android.graphics.Bitmap.Config.ARGB_8888)
-                                bmp.eraseColor(android.graphics.Color.WHITE)
-                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                                val pageInfo = PdfDocument.PageInfo.Builder(page.width, page.height, i + 1).create()
-                                val outPage = doc.startPage(pageInfo)
-                                outPage.canvas.drawBitmap(bmp, null, android.graphics.Rect(0, 0, page.width, page.height), null)
-                                doc.finishPage(outPage)
-                                bmp.recycle()
-                            }
-                            withContext(Dispatchers.Main) { progress = (i + 1f) / totalPgs }
-                        }
-                        FileOutputStream(outFile).use { doc.writeTo(it) }
-                        doc.close()
+            val ok = if (isSelectedPdfNotEncrypted) {
+                // If PDF is already unencrypted, directly copy to output file
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { inp ->
+                        FileOutputStream(outFile).use { out -> inp.copyTo(out) }
                     }
-                }
-                true
-            }.getOrDefault(false)
+                    true
+                }.getOrDefault(false)
+            } else {
+                runCatching {
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                        PdfRenderer(pfd).use { renderer ->
+                            val doc = PdfDocument()
+                            val totalPgs = renderer.pageCount.coerceAtLeast(1)
+                            for (i in 0 until totalPgs) {
+                                renderer.openPage(i).use { page ->
+                                    val bmp = android.graphics.Bitmap.createBitmap(page.width * 2, page.height * 2, android.graphics.Bitmap.Config.ARGB_8888)
+                                    bmp.eraseColor(android.graphics.Color.WHITE)
+                                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                                    val pageInfo = PdfDocument.PageInfo.Builder(page.width, page.height, i + 1).create()
+                                    val outPage = doc.startPage(pageInfo)
+                                    outPage.canvas.drawBitmap(bmp, null, android.graphics.Rect(0, 0, page.width, page.height), null)
+                                    doc.finishPage(outPage)
+                                    bmp.recycle()
+                                }
+                                withContext(Dispatchers.Main) { progress = (i + 1f) / totalPgs }
+                            }
+                            FileOutputStream(outFile).use { doc.writeTo(it) }
+                            doc.close()
+                        }
+                    }
+                    true
+                }.getOrDefault(false)
+            }
 
             withContext(Dispatchers.Main) {
                 isProcessing = false
@@ -202,8 +206,9 @@ fun PdfLockUnlockScreen(
                     pdfTotalPages = 0
                     passwordText = ""
                     confirmPasswordText = ""
+                    isSelectedPdfNotEncrypted = false
                     MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), null, null)
-                    Toast.makeText(context, if (isLockMode) "Saved password protected PDF" else "Saved unlocked PDF", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, if (isLockMode) "Saved password protected PDF" else "Saved output PDF", Toast.LENGTH_LONG).show()
                 } else {
                     Toast.makeText(context, "Operation failed", Toast.LENGTH_SHORT).show()
                 }
@@ -213,7 +218,7 @@ fun PdfLockUnlockScreen(
 
     fun startAction() {
         if (selectedPdfUri == null) return
-        if (passwordText.isBlank()) {
+        if (isLockMode && passwordText.isBlank()) {
             Toast.makeText(context, "Please enter a password", Toast.LENGTH_SHORT).show()
             return
         }
@@ -249,7 +254,7 @@ fun PdfLockUnlockScreen(
         dockedActionContent = {
             Button(
                 onClick = { startAction() },
-                enabled = selectedPdfUri != null && passwordText.isNotBlank() && (!isLockMode || confirmPasswordText.isNotBlank()) && !isProcessing,
+                enabled = selectedPdfUri != null && (!isLockMode || (passwordText.isNotBlank() && confirmPasswordText.isNotBlank())) && !isProcessing,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                 modifier = Modifier
@@ -289,10 +294,33 @@ fun PdfLockUnlockScreen(
             ) {
                 Text(if (isLockMode) "Set Password Protection" else "Enter Current Password", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
 
+                if (isSelectedPdfNotEncrypted) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFF59E0B).copy(alpha = 0.15f),
+                        border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Info, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "⚠️ This PDF is not password protected.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFD97706)
+                            )
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = passwordText,
                     onValueChange = { passwordText = it },
-                    label = { Text(if (isLockMode) "New PDF Password" else "PDF Password") },
+                    label = { Text(if (isLockMode) "New PDF Password" else "PDF Password (Optional if unencrypted)") },
                     singleLine = true,
                     enabled = !isProcessing,
                     visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),

@@ -199,8 +199,6 @@ fun PdfViewerScreen(
     var showThumbnailsSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showInfoSheet by remember { mutableStateOf(false) }
-    var ocrText by remember { mutableStateOf<String?>(null) }
-    var isOcrExtracting by remember { mutableStateOf(false) }
 
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var panOffsetX by remember { mutableFloatStateOf(0f) }
@@ -444,35 +442,6 @@ fun PdfViewerScreen(
                             )
                         }
                     }
-                    IconButton(
-                        onClick = {
-                            val r = renderer ?: return@IconButton
-                            isOcrExtracting = true
-                            scope.launch(Dispatchers.IO) {
-                                val pageIdx = (currentPage - 1).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
-                                var pageBmp = pageBitmaps[pageIdx]
-                                val createdLocalBmp = pageBmp == null
-                                if (pageBmp == null) {
-                                    val page = synchronized(r) { r.openPage(pageIdx) }
-                                    val bmp = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
-                                    bmp.eraseColor(android.graphics.Color.WHITE)
-                                    synchronized(r) { page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
-                                    synchronized(r) { page.close() }
-                                    pageBmp = bmp
-                                }
-                                val text = OcrTextExtractor.recognizeTextFromBitmap(pageBmp)
-                                if (createdLocalBmp) {
-                                    pageBmp.recycle()
-                                }
-                                withContext(Dispatchers.Main) {
-                                    isOcrExtracting = false
-                                    ocrText = text
-                                }
-                            }
-                        }
-                    ) {
-                        Icon(Icons.Rounded.DocumentScanner, contentDescription = "OCR Page", tint = if (isOcrExtracting) MaterialTheme.colorScheme.primary else readingTheme.text)
-                    }
                     IconButton(onClick = { showSettingsSheet = true }) {
                         Icon(Icons.Rounded.Tune, contentDescription = "View Options", tint = readingTheme.text)
                     }
@@ -707,13 +676,6 @@ fun PdfViewerScreen(
                 PdfInfoRow("Location", file.parent ?: "", readingTheme)
             }
         }
-    }
-
-    ocrText?.let { text ->
-        OcrResultDialog(
-            extractedText = text,
-            onDismiss = { ocrText = null }
-        )
     }
 }
 

@@ -154,8 +154,6 @@ fun ImageViewerScreen(
     var showWallpaperSheet by remember { mutableStateOf(false) }
     var showDeleteSheet by remember { mutableStateOf(false) }
     var showInfoSheet by remember { mutableStateOf(false) }
-    var ocrText by remember { mutableStateOf<String?>(null) }
-    var isOcrExtracting by remember { mutableStateOf(false) }
 
     LaunchedEffect(showControls) {
         if (showControls) {
@@ -297,6 +295,7 @@ fun ImageViewerScreen(
             InteractiveGalleryPage(
                 file = file,
                 isCurrentPage = isCurrentPage,
+                showControls = showControls,
                 rotationDegrees = if (isCurrentPage) rotationDegrees else 0f,
                 isFlippedHorizontal = if (isCurrentPage) isFlippedHorizontal else false,
                 onZoomScaleChanged = { scale ->
@@ -374,26 +373,6 @@ fun ImageViewerScreen(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TopGlassCircleButton(
-                        icon = Icons.Rounded.DocumentScanner,
-                        contentDescription = "OCR Text",
-                        highlighted = isOcrExtracting,
-                        onClick = {
-                            val file = currentFile ?: return@TopGlassCircleButton
-                            isOcrExtracting = true
-                            scope.launch(Dispatchers.IO) {
-                                val bmp = ImageEditEngine.loadOrientedBitmap(file.absolutePath, 2048)
-                                val text = if (bmp != null) {
-                                    OcrTextExtractor.recognizeTextFromBitmap(bmp)
-                                } else "Unable to load image for OCR"
-                                bmp?.recycle()
-                                withContext(Dispatchers.Main) {
-                                    isOcrExtracting = false
-                                    ocrText = text
-                                }
-                            }
-                        }
-                    )
                     if (imageFiles.size > 1) {
                         TopGlassCircleButton(
                             icon = if (isSlideshowPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -577,13 +556,6 @@ fun ImageViewerScreen(
             onDismiss = { showInfoSheet = false }
         )
     }
-
-    ocrText?.let { text ->
-        OcrResultDialog(
-            extractedText = text,
-            onDismiss = { ocrText = null }
-        )
-    }
 }
 
 /**
@@ -597,6 +569,7 @@ fun ImageViewerScreen(
 private fun InteractiveGalleryPage(
     file: File,
     isCurrentPage: Boolean,
+    showControls: Boolean,
     rotationDegrees: Float,
     isFlippedHorizontal: Boolean,
     onZoomScaleChanged: (Float) -> Unit,
@@ -757,6 +730,10 @@ private fun InteractiveGalleryPage(
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
+                .padding(
+                    top = if (showControls) 80.dp else 0.dp,
+                    bottom = if (showControls) 130.dp else 0.dp
+                )
                 .graphicsLayer(
                     scaleX = if (isFlippedHorizontal) -effectiveScale else effectiveScale,
                     scaleY = effectiveScale,
