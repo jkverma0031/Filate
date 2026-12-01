@@ -101,7 +101,8 @@ private data class PickedPptItem(
 @Composable
 fun PptToPdfScreen(
     onNavigateBack: () -> Unit,
-    onOpenPdf: (String) -> Unit
+    onOpenPdf: (String) -> Unit,
+    onNavigateToPremium: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -613,7 +614,7 @@ fun PptToPdfScreen(
                 isTaskUnlockedByAd = true
                 performConversion()
             },
-            onGoPro = {},
+            onGoPro = onNavigateToPremium,
             onDismiss = { showExecutionOptionsSheet = false }
         )
     }

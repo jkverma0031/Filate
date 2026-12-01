@@ -397,9 +397,9 @@ fun AppNavHost(
                 mode = route.mode,
                 onNavigateBack = { navController.popBackStack() },
                 onOpenPdf = { path ->
-                    navController.popBackStack()
                     navController.navigate(PdfViewerRoute(filePath = path))
-                }
+                },
+                onNavigateToPremium = { navController.navigate(PremiumRoute) }
             )
         }
 
@@ -409,9 +409,9 @@ fun AppNavHost(
                 toolId = route.toolId,
                 onNavigateBack = { navController.popBackStack() },
                 onOpenPdf = { path ->
-                    navController.popBackStack()
                     navController.navigate(PdfViewerRoute(filePath = path))
-                }
+                },
+                onNavigateToPremium = { navController.navigate(PremiumRoute) }
             )
         }
 
@@ -428,15 +428,16 @@ fun AppNavHost(
             PdfMergeToolScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onPdfMerged = { path ->
-                    navController.popBackStack()
                     navController.navigate(PdfViewerRoute(filePath = path))
-                }
+                },
+                onNavigateToPremium = { navController.navigate(PremiumRoute) }
             )
         }
 
         composable<ImageCompressRoute> {
             ImageCompressScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToPremium = { navController.navigate(PremiumRoute) }
             )
         }
 

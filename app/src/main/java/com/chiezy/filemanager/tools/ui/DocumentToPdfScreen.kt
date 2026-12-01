@@ -108,7 +108,8 @@ private data class PickedDocItem(
 fun DocumentToPdfScreen(
     mode: String, // "word" or "docx"
     onNavigateBack: () -> Unit,
-    onOpenPdf: (String) -> Unit
+    onOpenPdf: (String) -> Unit,
+    onNavigateToPremium: () -> Unit
 ) {
     val isDocxMode = mode.equals("docx", ignoreCase = true)
     val context = LocalContext.current
@@ -681,7 +682,7 @@ fun DocumentToPdfScreen(
                     isTaskUnlockedByAd = true
                     performConversion()
                 },
-                onGoPro = {},
+                onGoPro = onNavigateToPremium,
                 onDismiss = { showExecutionOptionsSheet = false }
             )
         }

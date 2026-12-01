@@ -125,6 +125,21 @@ object FileUtils {
         }
     }
 
+    fun shareFile(context: Context, file: File) {
+        try {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = getMimeType(file)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share file via"))
+        } catch (_: Exception) {
+            Toast.makeText(context, "Unable to share file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun installApk(context: Context, file: File) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

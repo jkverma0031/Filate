@@ -118,7 +118,8 @@ private data class SelectedPdfItem(
 @Composable
 fun PdfMergeToolScreen(
     onNavigateBack: () -> Unit,
-    onPdfMerged: (String) -> Unit
+    onPdfMerged: (String) -> Unit,
+    onNavigateToPremium: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -611,7 +612,7 @@ fun PdfMergeToolScreen(
                 isTaskUnlockedByAd = true
                 performMerge()
             },
-            onGoPro = {},
+            onGoPro = onNavigateToPremium,
             onDismiss = { showExecutionOptionsSheet = false }
         )
     }

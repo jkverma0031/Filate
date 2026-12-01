@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +35,7 @@ import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -59,6 +60,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -102,21 +105,37 @@ fun AllToolsScreen(
     val subscriptionState by prefs.subscriptionStateFlow.collectAsStateWithLifecycle(initialValue = SubscriptionState())
     val toolProducts by BillingManager.toolProducts.collectAsStateWithLifecycle()
 
+    var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<ToolCategory?>(null) }
     var lockedToolForSheet by remember { mutableStateOf<AppTool?>(null) }
-    var isGridView by remember { mutableStateOf(true) } // DEFAULT: Grid View
+    var isGridView by remember { mutableStateOf(true) }
 
     val activeTools = remember { ToolRegistry.allTools }
     val activeCategories = remember { ToolCategory.entries }
+
+    val filteredTools = remember(searchQuery, activeTools) {
+        if (searchQuery.isBlank()) {
+            activeTools
+        } else {
+            val q = searchQuery.trim().lowercase()
+            activeTools.filter { tool ->
+                tool.displayName.lowercase().contains(q) ||
+                    tool.shortDescription.lowercase().contains(q) ||
+                    tool.supportedExtensions.any { it.lowercase().contains(q) }
+            }
+        }
+    }
 
     val categoriesToShow = remember(selectedCategory) {
         if (selectedCategory != null) listOf(selectedCategory!!) else activeCategories
     }
 
+    val canvasColor = ToolStudioColors.canvasBg
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
 
     Scaffold(
+        containerColor = canvasColor,
         topBar = {
             TopAppBar(
                 title = {
@@ -146,9 +165,7 @@ fun AllToolsScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasColor)
             )
         },
         bottomBar = bottomBar
@@ -158,20 +175,44 @@ fun AllToolsScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            // Search Bar
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search tools by name, description or ext...", style = MaterialTheme.typography.bodyMedium) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.primary) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+
             // Category Filter Chips
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
                     FilterChip(
                         selected = selectedCategory == null,
                         onClick = { selectedCategory = null },
-                        label = { Text("All (${activeTools.size})", fontWeight = FontWeight.Bold) }
+                        label = { Text("All (${filteredTools.size})", fontWeight = FontWeight.Bold) }
                     )
                 }
                 items(activeCategories) { cat ->
-                    val count = remember(cat) { activeTools.count { it.category == cat } }
+                    val count = remember(cat, filteredTools) { filteredTools.count { it.category == cat } }
                     FilterChip(
                         selected = selectedCategory == cat,
                         onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
@@ -191,47 +232,48 @@ fun AllToolsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     categoriesToShow.forEach { category ->
-                        val tools = activeTools.filter { it.category == category }
+                        val tools = filteredTools.filter { it.category == category }
+                        if (tools.isNotEmpty()) {
+                            item(span = { GridItemSpan(2) }, key = "grid_header_${category.name}") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = categoryIcon(category),
+                                        contentDescription = null,
+                                        tint = categoryColor(category),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = category.displayName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
 
-                        item(span = { GridItemSpan(2) }, key = "grid_header_${category.name}") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = categoryIcon(category),
-                                    contentDescription = null,
-                                    tint = categoryColor(category),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = category.displayName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                            items(tools, key = { it.id }) { tool ->
+                                val isUnlocked = subscriptionState.isToolUnlocked(tool)
+                                val isOwned = subscriptionState.isToolOwnedPermanently(tool)
+                                val priceText = toolProducts[tool]?.oneTimePurchaseOfferDetails?.formattedPrice
+                                    ?: "₹${tool.priceInr}"
+
+                                ToolGridCard(
+                                    tool = tool,
+                                    accent = categoryColor(category),
+                                    icon = toolIcon(tool),
+                                    isUnlocked = isUnlocked,
+                                    isOwnedPermanently = isOwned,
+                                    isProActive = subscriptionState.isProActive,
+                                    priceText = priceText,
+                                    onClick = { onLaunchTool(tool) }
                                 )
                             }
-                        }
-
-                        items(tools, key = { it.id }) { tool ->
-                            val isUnlocked = subscriptionState.isToolUnlocked(tool)
-                            val isOwned = subscriptionState.isToolOwnedPermanently(tool)
-                            val priceText = toolProducts[tool]?.oneTimePurchaseOfferDetails?.formattedPrice
-                                ?: "₹${tool.priceInr}"
-
-                            ToolGridCard(
-                                tool = tool,
-                                accent = categoryColor(category),
-                                icon = toolIcon(tool),
-                                isUnlocked = isUnlocked,
-                                isOwnedPermanently = isOwned,
-                                isProActive = subscriptionState.isProActive,
-                                priceText = priceText,
-                                onClick = { onLaunchTool(tool) }
-                            )
                         }
                     }
                     item(span = { GridItemSpan(2) }) { Spacer(modifier = Modifier.height(20.dp)) }
@@ -245,46 +287,48 @@ fun AllToolsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     categoriesToShow.forEach { category ->
-                        val tools = activeTools.filter { it.category == category }
-                        item(key = "list_header_${category.name}") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = categoryIcon(category),
-                                    contentDescription = null,
-                                    tint = categoryColor(category),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = category.displayName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                        val tools = filteredTools.filter { it.category == category }
+                        if (tools.isNotEmpty()) {
+                            item(key = "list_header_${category.name}") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = categoryIcon(category),
+                                        contentDescription = null,
+                                        tint = categoryColor(category),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = category.displayName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+
+                            items(tools, key = { it.id }) { tool ->
+                                val isUnlocked = subscriptionState.isToolUnlocked(tool)
+                                val isOwned = subscriptionState.isToolOwnedPermanently(tool)
+                                val priceText = toolProducts[tool]?.oneTimePurchaseOfferDetails?.formattedPrice
+                                    ?: "₹${tool.priceInr}"
+
+                                ToolDirectoryCard(
+                                    tool = tool,
+                                    accent = categoryColor(category),
+                                    icon = toolIcon(tool),
+                                    isUnlocked = isUnlocked,
+                                    isOwnedPermanently = isOwned,
+                                    isProActive = subscriptionState.isProActive,
+                                    priceText = priceText,
+                                    onClick = { onLaunchTool(tool) }
                                 )
                             }
-                        }
-
-                        items(tools, key = { it.id }) { tool ->
-                            val isUnlocked = subscriptionState.isToolUnlocked(tool)
-                            val isOwned = subscriptionState.isToolOwnedPermanently(tool)
-                            val priceText = toolProducts[tool]?.oneTimePurchaseOfferDetails?.formattedPrice
-                                ?: "₹${tool.priceInr}"
-
-                            ToolDirectoryCard(
-                                tool = tool,
-                                accent = categoryColor(category),
-                                icon = toolIcon(tool),
-                                isUnlocked = isUnlocked,
-                                isOwnedPermanently = isOwned,
-                                isProActive = subscriptionState.isProActive,
-                                priceText = priceText,
-                                onClick = { onLaunchTool(tool) }
-                            )
                         }
                     }
                     item { Spacer(modifier = Modifier.height(20.dp)) }
@@ -355,12 +399,12 @@ private fun ToolGridCard(
         border = BorderStroke(themeStyle.cardBorderWidth, themeStyle.cardBorderColor),
         modifier = Modifier
             .fillMaxWidth()
-            .height(94.dp)
+            .height(116.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -370,12 +414,12 @@ private fun ToolGridCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(accent.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
                 }
 
                 when {
@@ -406,14 +450,25 @@ private fun ToolGridCard(
                 }
             }
 
-            Text(
-                text = tool.displayName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = tool.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = tool.shortDescription,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp
+                )
+            }
         }
     }
 }
@@ -456,15 +511,24 @@ private fun ToolDirectoryCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            Text(
-                text = tool.displayName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tool.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = tool.shortDescription,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             Spacer(modifier = Modifier.width(10.dp))
 
@@ -520,22 +584,16 @@ private fun ToolDirectoryCard(
                 else -> {
                     Surface(
                         shape = CircleShape,
-                        color = Color(0xFFD4AF37).copy(alpha = 0.2f),
-                        border = BorderStroke(1.dp, Color(0xFFD4AF37).copy(alpha = 0.7f))
+                        color = Color(0xFFD4AF37).copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color(0xFFD4AF37).copy(alpha = 0.8f))
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color(0xFFD4AF37), modifier = Modifier.size(12.dp))
-                            Text(
-                                text = priceText,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFD4AF37)
-                            )
-                        }
+                        Text(
+                            text = priceText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFD4AF37),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
                     }
                 }
             }
@@ -543,16 +601,20 @@ private fun ToolDirectoryCard(
     }
 }
 
-private fun categoryIcon(category: ToolCategory): ImageVector = when (category) {
-    ToolCategory.IMAGE -> Icons.Rounded.Image
-    ToolCategory.PDF_DOCS -> Icons.Rounded.PictureAsPdf
-    ToolCategory.AUDIO_VIDEO -> Icons.Rounded.Headphones
-    ToolCategory.FILE_UTILITIES -> Icons.Rounded.Build
+private fun categoryIcon(category: ToolCategory): ImageVector {
+    return when (category) {
+        ToolCategory.IMAGE -> Icons.Rounded.Image
+        ToolCategory.PDF_DOCS -> Icons.Rounded.PictureAsPdf
+        ToolCategory.AUDIO_VIDEO -> Icons.Rounded.Headphones
+        ToolCategory.FILE_UTILITIES -> Icons.Rounded.Build
+    }
 }
 
-private fun categoryColor(category: ToolCategory): Color = when (category) {
-    ToolCategory.IMAGE -> Color(0xFF8E24AA)
-    ToolCategory.PDF_DOCS -> Color(0xFFE53935)
-    ToolCategory.AUDIO_VIDEO -> Color(0xFFD81B60)
-    ToolCategory.FILE_UTILITIES -> Color(0xFF00897B)
+private fun categoryColor(category: ToolCategory): Color {
+    return when (category) {
+        ToolCategory.IMAGE -> Color(0xFF0EA5E9)
+        ToolCategory.PDF_DOCS -> Color(0xFFE53935)
+        ToolCategory.AUDIO_VIDEO -> Color(0xFFD81B60)
+        ToolCategory.FILE_UTILITIES -> Color(0xFF00897B)
+    }
 }
