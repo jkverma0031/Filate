@@ -12,7 +12,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,26 +27,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.MergeType
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -61,6 +64,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,11 +74,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.chiezy.filemanager.ui.components.StorageFolderPickerDialog
 import com.chiezy.filemanager.ui.components.TallFilePickerCard
 import com.chiezy.filemanager.util.FileUtils
@@ -88,6 +95,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 private data class SelectedPdfItem(
     val uri: Uri,
@@ -96,7 +104,7 @@ private data class SelectedPdfItem(
     val sizeBytes: Long
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun PdfMergeToolScreen(
     onNavigateBack: () -> Unit,
@@ -258,134 +266,139 @@ fun PdfMergeToolScreen(
                         }
                     }
                 }
+            }
 
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth()
+            // ALWAYS VISIBLE: Output Settings & Save Location Card
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        Text("Output Settings", fontWeight = FontWeight.Bold)
+
+                        OutlinedTextField(
+                            value = outputName,
+                            onValueChange = { outputName = it },
+                            label = { Text("Merged File Name") },
+                            singleLine = true,
+                            enabled = !isMerging,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Output Settings", fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Save Location", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        destDir.absolutePath.replace(Environment.getExternalStorageDirectory().absolutePath, "Internal Storage"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                TextButton(onClick = { showFolderPicker = true }, enabled = !isMerging) { Text("Change") }
+                            }
+                        }
 
-                            OutlinedTextField(
-                                value = outputName,
-                                onValueChange = { outputName = it },
-                                label = { Text("Merged File Name") },
-                                singleLine = true,
-                                enabled = !isMerging,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                        if (isMerging) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                LinearProgressIndicator(progress = { mergeProgress }, modifier = Modifier.fillMaxWidth())
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(mergeStatus, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                    OutlinedButton(onClick = { cancelFlag.set(true); mergeJob?.cancel() }) {
+                                        Icon(Icons.Rounded.Cancel, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Cancel")
+                                    }
+                                }
+                            }
+                        }
 
+                        Button(
+                            onClick = {
+                                if (selectedPdfs.size < 2) {
+                                    Toast.makeText(context, "Please select 2 or more PDFs to merge", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
+                                cancelFlag.set(false)
+                                isMerging = true
+                                mergeProgress = 0f
+                                mergeStatus = "Starting merge..."
+                                lastMergedFile = null
+                                mergeJob = scope.launch {
+                                    val result = mergePdfUrisCancellable(
+                                        context = context,
+                                        uris = selectedPdfs.map { it.uri },
+                                        totalPages = totalPages.coerceAtLeast(1),
+                                        destDir = destDir,
+                                        rawName = outputName.trim(),
+                                        cancelFlag = cancelFlag,
+                                        onProgress = { done, total ->
+                                            mergeProgress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                            mergeStatus = "Merging page $done of $total..."
+                                        }
+                                    )
+                                    isMerging = false
+                                    result.onSuccess { out ->
+                                        lastMergedFile = out
+                                        Toast.makeText(context, "Merged PDF saved: ${out.name}", Toast.LENGTH_LONG).show()
+                                    }.onFailure { err ->
+                                        if (err is CancellationException) {
+                                            Toast.makeText(context, "Merge cancelled", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "Merge failed: ${err.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !isMerging,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.MergeType, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Merge PDFs", fontWeight = FontWeight.Bold)
+                        }
+
+                        lastMergedFile?.let { outFile ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = Color(0xFF10B981).copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.4f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Save Location", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(
-                                            destDir.absolutePath.replace(Environment.getExternalStorageDirectory().absolutePath, "Internal Storage"),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF10B981))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Merged successfully: ${outFile.name}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     }
-                                    TextButton(onClick = { showFolderPicker = true }, enabled = !isMerging) { Text("Change") }
-                                }
-                            }
-
-                            if (isMerging) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    LinearProgressIndicator(progress = { mergeProgress }, modifier = Modifier.fillMaxWidth())
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Button(
+                                        onClick = { onPdfMerged(outFile.absolutePath) },
+                                        modifier = Modifier.fillMaxWidth().height(40.dp),
+                                        shape = RoundedCornerShape(10.dp)
                                     ) {
-                                        Text(mergeStatus, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                        OutlinedButton(onClick = { cancelFlag.set(true); mergeJob?.cancel() }) {
-                                            Icon(Icons.Rounded.Cancel, null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Cancel")
-                                        }
-                                    }
-                                }
-                            }
-
-                            Button(
-                                onClick = {
-                                    cancelFlag.set(false)
-                                    isMerging = true
-                                    mergeProgress = 0f
-                                    mergeStatus = "Starting merge..."
-                                    lastMergedFile = null
-                                    mergeJob = scope.launch {
-                                        val result = mergePdfUrisCancellable(
-                                            context = context,
-                                            uris = selectedPdfs.map { it.uri },
-                                            totalPages = totalPages.coerceAtLeast(1),
-                                            destDir = destDir,
-                                            rawName = outputName.trim(),
-                                            cancelFlag = cancelFlag,
-                                            onProgress = { done, total ->
-                                                mergeProgress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                                                mergeStatus = "Merging page $done of $total..."
-                                            }
-                                        )
-                                        isMerging = false
-                                        result.onSuccess { out ->
-                                            lastMergedFile = out
-                                            Toast.makeText(context, "Merged PDF saved: ${out.name}", Toast.LENGTH_LONG).show()
-                                        }.onFailure { err ->
-                                            if (err is CancellationException) {
-                                                Toast.makeText(context, "Merge cancelled", Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                Toast.makeText(context, "Merge failed: ${err.localizedMessage}", Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    }
-                                },
-                                enabled = selectedPdfs.size >= 2 && !isMerging,
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(Icons.Rounded.MergeType, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Merge ${selectedPdfs.size} PDFs", fontWeight = FontWeight.Bold)
-                            }
-
-                            lastMergedFile?.let { outFile ->
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color(0xFF10B981).copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.4f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF10B981))
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("Merged successfully: ${outFile.name}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                        }
-                                        Button(
-                                            onClick = { onPdfMerged(outFile.absolutePath) },
-                                            modifier = Modifier.fillMaxWidth().height(40.dp),
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Open Merged PDF", fontWeight = FontWeight.Bold)
-                                        }
+                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Open Merged PDF", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -397,6 +410,10 @@ fun PdfMergeToolScreen(
 
         if (showSeeAllSheet) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val listState = rememberLazyListState()
+            var draggedIndex by remember { mutableIntStateOf(-1) }
+            var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
             ModalBottomSheet(
                 onDismissRequest = { showSeeAllSheet = false },
                 sheetState = sheetState,
@@ -417,7 +434,7 @@ fun PdfMergeToolScreen(
                     ) {
                         Column {
                             Text("Selected PDFs (${selectedPdfs.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Use Up/Down arrows to reorder merge sequence", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Drag handles to reorder merge sequence", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         TextButton(onClick = { selectedPdfs.clear(); showSeeAllSheet = false }) {
                             Text("Clear All", color = MaterialTheme.colorScheme.error)
@@ -425,51 +442,76 @@ fun PdfMergeToolScreen(
                     }
 
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         itemsIndexed(selectedPdfs, key = { idx, item -> "${idx}_${item.uri}" }) { idx, item ->
+                            val isDragging = idx == draggedIndex
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                                modifier = Modifier.fillMaxWidth()
+                                color = if (isDragging) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(if (isDragging) 1.5.dp else 1.dp, if (isDragging) Color(0xFFEF4444) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .zIndex(if (isDragging) 5f else 1f)
+                                    .offset { IntOffset(0, if (isDragging) dragOffsetY.roundToInt() else 0) }
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column {
-                                        IconButton(
-                                            onClick = {
-                                                if (idx > 0) {
-                                                    val tmp = selectedPdfs[idx]
-                                                    selectedPdfs[idx] = selectedPdfs[idx - 1]
-                                                    selectedPdfs[idx - 1] = tmp
-                                                }
-                                            },
-                                            enabled = idx > 0,
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move Up", modifier = Modifier.size(16.dp))
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                if (idx < selectedPdfs.lastIndex) {
-                                                    val tmp = selectedPdfs[idx]
-                                                    selectedPdfs[idx] = selectedPdfs[idx + 1]
-                                                    selectedPdfs[idx + 1] = tmp
-                                                }
-                                            },
-                                            enabled = idx < selectedPdfs.lastIndex,
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move Down", modifier = Modifier.size(16.dp))
-                                        }
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.DragHandle,
+                                        contentDescription = "Drag to reorder",
+                                        tint = Color(0xFFEF4444),
+                                        modifier = Modifier
+                                            .padding(end = 8.dp)
+                                            .size(24.dp)
+                                            .pointerInput(idx, selectedPdfs.size) {
+                                                detectDragGestures(
+                                                    onDragStart = {
+                                                        draggedIndex = idx
+                                                        dragOffsetY = 0f
+                                                    },
+                                                    onDragEnd = {
+                                                        draggedIndex = -1
+                                                        dragOffsetY = 0f
+                                                    },
+                                                    onDragCancel = {
+                                                        draggedIndex = -1
+                                                        dragOffsetY = 0f
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        dragOffsetY += dragAmount.y
+                                                        val threshold = 68f
+                                                        if (dragOffsetY > threshold && draggedIndex < selectedPdfs.lastIndex) {
+                                                            val curr = draggedIndex
+                                                            val target = curr + 1
+                                                            val tmp = selectedPdfs[curr]
+                                                            selectedPdfs[curr] = selectedPdfs[target]
+                                                            selectedPdfs[target] = tmp
+                                                            draggedIndex = target
+                                                            dragOffsetY = 0f
+                                                            scope.launch { listState.animateScrollBy(60f) }
+                                                        } else if (dragOffsetY < -threshold && draggedIndex > 0) {
+                                                            val curr = draggedIndex
+                                                            val target = curr - 1
+                                                            val tmp = selectedPdfs[curr]
+                                                            selectedPdfs[curr] = selectedPdfs[target]
+                                                            selectedPdfs[target] = tmp
+                                                            draggedIndex = target
+                                                            dragOffsetY = 0f
+                                                            scope.launch { listState.animateScrollBy(-60f) }
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                    )
 
-                                    Spacer(Modifier.width(8.dp))
-
+                                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("${idx + 1}. ${item.name}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text("${item.pageCount} page(s) · ${FormatUtils.formatBytes(item.sizeBytes)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

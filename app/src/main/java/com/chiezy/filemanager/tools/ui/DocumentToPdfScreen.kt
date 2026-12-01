@@ -7,7 +7,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +22,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -32,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
@@ -53,6 +59,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,10 +69,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.chiezy.filemanager.ui.components.StorageFolderPickerDialog
 import com.chiezy.filemanager.ui.components.TallFilePickerCard
 import com.chiezy.filemanager.util.DocFontFamily
@@ -77,6 +88,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 private data class PickedDocItem(
     val uri: Uri,
@@ -84,7 +96,7 @@ private data class PickedDocItem(
     val sizeBytes: Long
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DocumentToPdfScreen(
     mode: String, // "word" or "docx"
@@ -142,7 +154,7 @@ fun DocumentToPdfScreen(
                     val isValid = if (isDocxMode) {
                         ext == "docx"
                     } else {
-                        ext == "doc" || ext == "rtf"
+                        ext == "doc" || ext == "rtf" || ext == "docx" || ext == "txt"
                     }
                     if (isValid) {
                         selectedDocs.add(PickedDocItem(uri, name, size))
@@ -152,7 +164,7 @@ fun DocumentToPdfScreen(
                 }
             }
             if (invalidCount > 0) {
-                val allowedMsg = if (isDocxMode) "Only .docx files can be selected" else "Only .doc and .rtf Word files can be selected"
+                val allowedMsg = if (isDocxMode) "Only .docx files can be selected" else "Only .doc, .rtf and Word files can be selected"
                 Toast.makeText(context, allowedMsg, Toast.LENGTH_SHORT).show()
             }
             if (selectedDocs.size == 1) {
@@ -202,11 +214,13 @@ fun DocumentToPdfScreen(
                     accentColor = accentColor,
                     enabled = !isConverting,
                     onClick = {
-                        val mimes = if (isDocxMode) {
-                            arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-                        } else {
-                            arrayOf("application/msword", "application/rtf", "text/rtf")
-                        }
+                        val mimes = arrayOf(
+                            "application/msword",
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            "application/rtf",
+                            "text/rtf",
+                            "text/plain"
+                        )
                         multiPicker.launch(mimes)
                     }
                 )
@@ -283,7 +297,7 @@ fun DocumentToPdfScreen(
                 }
             }
 
-            // Clean Options Card (Page Size & Font Style) + Default Button
+            // ALWAYS VISIBLE: Clean Options Card (Page Size & Font Style) + Default Button
             item {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -326,20 +340,21 @@ fun DocumentToPdfScreen(
                 }
             }
 
-            if (selectedDocs.size == 1) {
-                item {
-                    OutlinedTextField(
-                        value = singleCustomName,
-                        onValueChange = { singleCustomName = it },
-                        label = { Text("Output PDF Name") },
-                        suffix = { Text(".pdf") },
-                        singleLine = true,
-                        enabled = !isConverting,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+            // ALWAYS VISIBLE: Output Custom Name (Pre-configurable)
+            item {
+                OutlinedTextField(
+                    value = singleCustomName,
+                    onValueChange = { singleCustomName = it },
+                    label = { Text("Output Custom PDF Name (Optional)") },
+                    placeholder = { Text("Enter custom PDF name...") },
+                    suffix = { Text(".pdf") },
+                    singleLine = true,
+                    enabled = !isConverting,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
+            // ALWAYS VISIBLE: Save Location Card
             item {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -380,10 +395,14 @@ fun DocumentToPdfScreen(
                 }
             }
 
+            // ALWAYS VISIBLE: Action Button
             item {
                 Button(
                     onClick = {
-                        if (selectedDocs.isEmpty()) return@Button
+                        if (selectedDocs.isEmpty()) {
+                            Toast.makeText(context, "Please select document file(s) first", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
                         isConverting = true
                         convertProgress = 0f
                         cancelFlag.set(false)
@@ -418,7 +437,7 @@ fun DocumentToPdfScreen(
                             }
                         }
                     },
-                    enabled = selectedDocs.isNotEmpty() && !isConverting,
+                    enabled = !isConverting,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
@@ -469,6 +488,10 @@ fun DocumentToPdfScreen(
 
         if (showSeeAllSheet) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val listState = rememberLazyListState()
+            var draggedIndex by remember { mutableIntStateOf(-1) }
+            var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
             ModalBottomSheet(
                 onDismissRequest = { showSeeAllSheet = false },
                 sheetState = sheetState,
@@ -487,27 +510,84 @@ fun DocumentToPdfScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Selected Documents (${selectedDocs.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Column {
+                            Text("Selected Documents (${selectedDocs.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Drag handles to reorder sequence", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         TextButton(onClick = { selectedDocs.clear(); showSeeAllSheet = false }) {
                             Text("Clear All", color = MaterialTheme.colorScheme.error)
                         }
                     }
 
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         itemsIndexed(selectedDocs, key = { idx, d -> "${idx}_${d.uri}" }) { idx, doc ->
+                            val isDragging = idx == draggedIndex
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                                modifier = Modifier.fillMaxWidth()
+                                color = if (isDragging) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(if (isDragging) 1.5.dp else 1.dp, if (isDragging) accentColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .zIndex(if (isDragging) 5f else 1f)
+                                    .offset { IntOffset(0, if (isDragging) dragOffsetY.roundToInt() else 0) }
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DragHandle,
+                                        contentDescription = "Drag to reorder",
+                                        tint = accentColor,
+                                        modifier = Modifier
+                                            .padding(end = 8.dp)
+                                            .size(24.dp)
+                                            .pointerInput(idx, selectedDocs.size) {
+                                                detectDragGestures(
+                                                    onDragStart = {
+                                                        draggedIndex = idx
+                                                        dragOffsetY = 0f
+                                                    },
+                                                    onDragEnd = {
+                                                        draggedIndex = -1
+                                                        dragOffsetY = 0f
+                                                    },
+                                                    onDragCancel = {
+                                                        draggedIndex = -1
+                                                        dragOffsetY = 0f
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        dragOffsetY += dragAmount.y
+                                                        val threshold = 68f
+                                                        if (dragOffsetY > threshold && draggedIndex < selectedDocs.lastIndex) {
+                                                            val curr = draggedIndex
+                                                            val target = curr + 1
+                                                            val tmp = selectedDocs[curr]
+                                                            selectedDocs[curr] = selectedDocs[target]
+                                                            selectedDocs[target] = tmp
+                                                            draggedIndex = target
+                                                            dragOffsetY = 0f
+                                                            scope.launch { listState.animateScrollBy(60f) }
+                                                        } else if (dragOffsetY < -threshold && draggedIndex > 0) {
+                                                            val curr = draggedIndex
+                                                            val target = curr - 1
+                                                            val tmp = selectedDocs[curr]
+                                                            selectedDocs[curr] = selectedDocs[target]
+                                                            selectedDocs[target] = tmp
+                                                            draggedIndex = target
+                                                            dragOffsetY = 0f
+                                                            scope.launch { listState.animateScrollBy(-60f) }
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                    )
+
                                     Icon(Icons.Rounded.Description, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {

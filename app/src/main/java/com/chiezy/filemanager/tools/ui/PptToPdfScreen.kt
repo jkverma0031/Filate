@@ -7,7 +7,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,18 +22,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Slideshow
@@ -52,6 +58,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,16 +68,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.chiezy.filemanager.ui.components.StorageFolderPickerDialog
 import com.chiezy.filemanager.ui.components.TallFilePickerCard
 import com.chiezy.filemanager.util.DocumentToPdfConverter
 import com.chiezy.filemanager.util.FormatUtils
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.roundToInt
 
 private data class PickedPptItem(
     val uri: Uri,
@@ -78,7 +90,7 @@ private data class PickedPptItem(
     val sizeBytes: Long
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun PptToPdfScreen(
     onNavigateBack: () -> Unit,
@@ -145,7 +157,10 @@ fun PptToPdfScreen(
     }
 
     fun startConversion() {
-        if (selectedPpts.isEmpty() || isConverting) return
+        if (selectedPpts.isEmpty()) {
+            Toast.makeText(context, "Please select presentation file(s) first", Toast.LENGTH_SHORT).show()
+            return
+        }
         isConverting = true
         convertProgress = 0f
         lastCreatedPdfFile = null
@@ -294,106 +309,104 @@ fun PptToPdfScreen(
                 }
             }
 
-            if (selectedPpts.isNotEmpty()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth()
+            // ALWAYS VISIBLE: Output Settings & Save Location Card
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            if (selectedPpts.size == 1) {
-                                OutlinedTextField(
-                                    value = singleCustomName,
-                                    onValueChange = { singleCustomName = it },
-                                    label = { Text("Output PDF Name") },
-                                    singleLine = true,
-                                    enabled = !isConverting,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
+                        OutlinedTextField(
+                            value = singleCustomName,
+                            onValueChange = { singleCustomName = it },
+                            label = { Text("Output Custom PDF Name (Optional)") },
+                            placeholder = { Text("Enter custom PDF name...") },
+                            singleLine = true,
+                            enabled = !isConverting,
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Save Location", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        outputDir.absolutePath.replace(Environment.getExternalStorageDirectory().absolutePath, "Internal Storage"),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                TextButton(onClick = { showFolderPicker = true }, enabled = !isConverting) {
+                                    Text("Change")
+                                }
+                            }
+                        }
+
+                        if (isConverting) {
+                            LinearProgressIndicator(
+                                progress = { convertProgress },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        Button(
+                            onClick = { startConversion() },
+                            enabled = !isConverting,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isConverting) "Converting to PDF..." else "Convert Presentation(s) to PDF",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+
+                        lastCreatedPdfFile?.let { pdfFile ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = Color(0xFF10B981).copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.4f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(24.dp))
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Save Location", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(
-                                            outputDir.absolutePath.replace(Environment.getExternalStorageDirectory().absolutePath, "Internal Storage"),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Text("Saved ${pdfFile.name}", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(pdfFile.absolutePath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    TextButton(onClick = { showFolderPicker = true }, enabled = !isConverting) {
-                                        Text("Change")
-                                    }
-                                }
-                            }
-
-                            if (isConverting) {
-                                LinearProgressIndicator(
-                                    progress = { convertProgress },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-
-                            Button(
-                                onClick = { startConversion() },
-                                enabled = !isConverting,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                            ) {
-                                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isConverting) "Converting to PDF..." else "Convert ${selectedPpts.size} Presentation(s) to PDF",
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                            }
-
-                            lastCreatedPdfFile?.let { pdfFile ->
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color(0xFF10B981).copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.4f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        onClick = { onOpenPdf(pdfFile.absolutePath) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.height(36.dp)
                                     ) {
-                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(24.dp))
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Saved ${pdfFile.name}", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(pdfFile.absolutePath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Button(
-                                            onClick = { onOpenPdf(pdfFile.absolutePath) },
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.height(36.dp)
-                                        ) {
-                                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Open", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                                        }
+                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Open", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -405,6 +418,10 @@ fun PptToPdfScreen(
 
         if (showSeeAllSheet) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val listState = rememberLazyListState()
+            var draggedIndex by remember { mutableIntStateOf(-1) }
+            var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
             ModalBottomSheet(
                 onDismissRequest = { showSeeAllSheet = false },
                 sheetState = sheetState,
@@ -423,27 +440,84 @@ fun PptToPdfScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Selected Presentations (${selectedPpts.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Column {
+                            Text("Selected Presentations (${selectedPpts.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Drag handles to reorder sequence", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         TextButton(onClick = { selectedPpts.clear(); showSeeAllSheet = false }) {
                             Text("Clear All", color = MaterialTheme.colorScheme.error)
                         }
                     }
 
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         itemsIndexed(selectedPpts, key = { idx, d -> "${idx}_${d.uri}" }) { idx, ppt ->
+                            val isDragging = idx == draggedIndex
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                                modifier = Modifier.fillMaxWidth()
+                                color = if (isDragging) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(if (isDragging) 1.5.dp else 1.dp, if (isDragging) accentColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .zIndex(if (isDragging) 5f else 1f)
+                                    .offset { IntOffset(0, if (isDragging) dragOffsetY.roundToInt() else 0) }
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DragHandle,
+                                        contentDescription = "Drag to reorder",
+                                        tint = accentColor,
+                                        modifier = Modifier
+                                            .padding(end = 8.dp)
+                                            .size(24.dp)
+                                            .pointerInput(idx, selectedPpts.size) {
+                                                detectDragGestures(
+                                                    onDragStart = {
+                                                        draggedIndex = idx
+                                                        dragOffsetY = 0f
+                                                    },
+                                                    onDragEnd = {
+                                                        draggedIndex = -1
+                                                        dragOffsetY = 0f
+                                                    },
+                                                    onDragCancel = {
+                                                        draggedIndex = -1
+                                                        dragOffsetY = 0f
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        dragOffsetY += dragAmount.y
+                                                        val threshold = 68f
+                                                        if (dragOffsetY > threshold && draggedIndex < selectedPpts.lastIndex) {
+                                                            val curr = draggedIndex
+                                                            val target = curr + 1
+                                                            val tmp = selectedPpts[curr]
+                                                            selectedPpts[curr] = selectedPpts[target]
+                                                            selectedPpts[target] = tmp
+                                                            draggedIndex = target
+                                                            dragOffsetY = 0f
+                                                            scope.launch { listState.animateScrollBy(60f) }
+                                                        } else if (dragOffsetY < -threshold && draggedIndex > 0) {
+                                                            val curr = draggedIndex
+                                                            val target = curr - 1
+                                                            val tmp = selectedPpts[curr]
+                                                            selectedPpts[curr] = selectedPpts[target]
+                                                            selectedPpts[target] = tmp
+                                                            draggedIndex = target
+                                                            dragOffsetY = 0f
+                                                            scope.launch { listState.animateScrollBy(-60f) }
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                    )
+
                                     Icon(Icons.Rounded.Slideshow, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {

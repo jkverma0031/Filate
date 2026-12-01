@@ -271,6 +271,10 @@ fun ImageConverterScreen(onNavigateBack: () -> Unit) {
             item {
                 Button(
                     onClick = {
+                        if (stagedImages.isEmpty()) {
+                            Toast.makeText(context, "Please select image(s) to convert first", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
                         cancelFlag.set(false)
                         isProcessing = true
                         savedFiles.clear()
@@ -316,7 +320,7 @@ fun ImageConverterScreen(onNavigateBack: () -> Unit) {
                             }
                         }
                     },
-                    enabled = stagedImages.isNotEmpty() && !isProcessing,
+                    enabled = !isProcessing,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),
@@ -521,7 +525,7 @@ fun ImageWatermarkScreen(onNavigateBack: () -> Unit) {
                             Toast.makeText(context, "Watermarked ${created.size} image(s)", Toast.LENGTH_LONG).show()
                         }
                     },
-                    enabled = stagedImages.isNotEmpty() && watermarkText.isNotBlank() && !isProcessing,
+                    enabled = !isProcessing,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),

@@ -259,6 +259,7 @@ fun AppNavHost(
                         AppTool.PDF_TO_IMAGES,
                         AppTool.PDF_WATERMARK,
                         AppTool.PDF_EDITOR,
+                        AppTool.VIDEO_TO_MP3,
                         AppTool.BATCH_RENAMER,
                         AppTool.SECURE_SHREDDER -> navController.navigate(UtilityToolRoute(toolId = tool.id))
                         else -> {
