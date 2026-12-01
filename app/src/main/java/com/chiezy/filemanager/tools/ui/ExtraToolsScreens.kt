@@ -23,6 +23,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,12 +36,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,6 +55,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Image
@@ -59,6 +64,10 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -807,6 +816,12 @@ private fun StagedPdfsPreviewSection(
 
     if (showSeeAllSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val listState = rememberLazyListState()
+        val density = LocalDensity.current
+        val scope = rememberCoroutineScope()
+        var draggedIndex by remember { mutableIntStateOf(-1) }
+        var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
         ModalBottomSheet(
             onDismissRequest = { showSeeAllSheet = false },
             sheetState = sheetState,
@@ -825,32 +840,83 @@ private fun StagedPdfsPreviewSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Selected Files (${files.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Column {
+                        Text("Selected Files (${files.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Drag handle to reorder sequence", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     TextButton(onClick = { files.clear(); showSeeAllSheet = false }) {
                         Text("Clear All", color = MaterialTheme.colorScheme.error)
                     }
                 }
 
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsIndexed(files, key = { idx, item -> "${idx}_${item.uri}" }) { idx, item ->
+                        val isDragging = idx == draggedIndex
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                            modifier = Modifier.fillMaxWidth()
+                            color = if (isDragging) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(if (isDragging) 1.5.dp else 1.dp, if (isDragging) accentColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDragging) 5f else 1f)
+                                .offset { IntOffset(0, if (isDragging) dragOffsetY.roundToInt() else 0) }
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
+                                    imageVector = Icons.Rounded.DragHandle,
+                                    contentDescription = "Drag to reorder",
+                                    tint = accentColor,
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .size(24.dp)
+                                        .pointerInput(idx, files.size) {
+                                            detectDragGestures(
+                                                onDragStart = {
+                                                    draggedIndex = idx
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDragEnd = {
+                                                    if (draggedIndex != -1) {
+                                                        val rowH = with(density) { 56.dp.toPx() }
+                                                        val shift = (dragOffsetY / rowH).roundToInt()
+                                                        val target = (draggedIndex + shift).coerceIn(0, files.lastIndex)
+                                                        if (target != draggedIndex) {
+                                                            val moved = files.removeAt(draggedIndex)
+                                                            files.add(target, moved)
+                                                        }
+                                                    }
+                                                    draggedIndex = -1
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDragCancel = {
+                                                    draggedIndex = -1
+                                                    dragOffsetY = 0f
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragOffsetY += dragAmount.y
+                                                    if (dragOffsetY > 110f) {
+                                                        scope.launch { listState.animateScrollBy(35f) }
+                                                    } else if (dragOffsetY < -110f) {
+                                                        scope.launch { listState.animateScrollBy(-35f) }
+                                                    }
+                                                }
+                                            )
+                                        }
+                                )
+
+                                Icon(
                                     imageVector = if (item.name.endsWith(".pdf", true)) Icons.Rounded.PictureAsPdf else Icons.Rounded.Description,
                                     contentDescription = null,
                                     tint = accentColor,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {

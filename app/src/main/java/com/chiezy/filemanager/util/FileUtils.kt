@@ -24,12 +24,17 @@ enum class FileCategory(val displayName: String) {
 
 object FileUtils {
 
-    private val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "svg", "ico")
+    private val imageExtensions = setOf(
+        "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "svg", "ico",
+        "tiff", "tif", "avif", "psd", "dng", "raw", "arw", "cr2", "nef"
+    )
     private val videoExtensions = setOf(
         "mp4", "mkv", "avi", "mov", "webm", "flv", "3gp", "3g2", "ts",
         "m4v", "wmv", "mpeg", "mpg", "vob", "mts", "m2ts", "ogv", "divx", "f4v", "asf", "rm", "rmvb"
     )
-    private val audioExtensions = setOf("mp3", "wav", "aac", "m4a", "flac", "ogg", "opus", "wma", "mid", "midi", "amr")
+    private val audioExtensions = setOf(
+        "mp3", "wav", "aac", "m4a", "flac", "ogg", "opus", "wma", "mid", "midi", "amr", "aiff", "xmf", "alac"
+    )
     private val archiveExtensions = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "tgz")
 
     private val officeViewerExtensions = setOf(
