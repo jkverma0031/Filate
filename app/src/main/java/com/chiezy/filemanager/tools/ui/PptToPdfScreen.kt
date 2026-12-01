@@ -6,9 +6,10 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,14 +17,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -34,12 +40,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -50,6 +59,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -59,9 +69,7 @@ import com.chiezy.filemanager.ui.components.StorageFolderPickerDialog
 import com.chiezy.filemanager.ui.components.TallFilePickerCard
 import com.chiezy.filemanager.util.DocumentToPdfConverter
 import com.chiezy.filemanager.util.FormatUtils
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 private data class PickedPptItem(
@@ -86,14 +94,17 @@ fun PptToPdfScreen(
         mutableStateOf(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS))
     }
     var showFolderPicker by remember { mutableStateOf(false) }
+    var showSeeAllSheet by remember { mutableStateOf(false) }
 
     var isConverting by remember { mutableStateOf(false) }
     var convertProgress by remember { mutableFloatStateOf(0f) }
+    var lastCreatedPdfFile by remember { mutableStateOf<File?>(null) }
 
     val multiPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) {
+            lastCreatedPdfFile = null
             var invalidCount = 0
             uris.forEach { uri ->
                 if (selectedPpts.none { it.uri == uri }) {
@@ -137,11 +148,12 @@ fun PptToPdfScreen(
         if (selectedPpts.isEmpty() || isConverting) return
         isConverting = true
         convertProgress = 0f
+        lastCreatedPdfFile = null
 
         scope.launch {
             val cleanDir = outputDir.apply { if (!exists()) mkdirs() }
             val count = selectedPpts.size
-            var lastCreatedPdf: File? = null
+            var lastPdf: File? = null
 
             for ((idx, ppt) in selectedPpts.withIndex()) {
                 convertProgress = ((idx + 0.3f) / count.toFloat()).coerceIn(0f, 1f)
@@ -154,15 +166,15 @@ fun PptToPdfScreen(
                 val outFile = File(cleanDir, cleanName)
 
                 val res = DocumentToPdfConverter.convertPptToPdf(context, ppt.uri, outFile)
-                res.onSuccess { lastCreatedPdf = it }
+                res.onSuccess { lastPdf = it }
             }
 
             isConverting = false
             convertProgress = 1f
+            lastCreatedPdfFile = lastPdf
 
-            if (lastCreatedPdf != null) {
+            if (lastPdf != null) {
                 Toast.makeText(context, "PPT to PDF Conversion Complete!", Toast.LENGTH_LONG).show()
-                onOpenPdf(lastCreatedPdf!!.absolutePath)
             } else {
                 Toast.makeText(context, "Conversion failed", Toast.LENGTH_SHORT).show()
             }
@@ -182,7 +194,8 @@ fun PptToPdfScreen(
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { padding ->
@@ -211,30 +224,69 @@ fun PptToPdfScreen(
             }
 
             if (selectedPpts.isNotEmpty()) {
-                itemsIndexed(selectedPpts, key = { idx, d -> "${idx}_${d.uri}" }) { idx, ppt ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Slideshow, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(ppt.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(FormatUtils.formatBytes(ppt.sizeBytes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${selectedPpts.size} Presentation(s) Selected", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                            TextButton(onClick = { showSeeAllSheet = true }, enabled = !isConverting) {
+                                Text("See All (${selectedPpts.size})", fontWeight = FontWeight.Bold)
                             }
-                            if (!isConverting) {
-                                IconButton(onClick = {
-                                    selectedPpts.removeAt(idx)
-                                    if (selectedPpts.size == 1) {
-                                        singleCustomName = selectedPpts.first().name.substringBeforeLast(".")
+                        }
+
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(selectedPpts, key = { idx, d -> "${idx}_${d.uri}" }) { idx, ppt ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(accentColor.copy(alpha = 0.14f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Rounded.Slideshow, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                                        }
+                                        Column {
+                                            Text(
+                                                text = "${idx + 1}. ${ppt.name}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.width(115.dp)
+                                            )
+                                            Text(
+                                                text = FormatUtils.formatBytes(ppt.sizeBytes),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (!isConverting) {
+                                            IconButton(
+                                                onClick = {
+                                                    selectedPpts.removeAt(idx)
+                                                    if (selectedPpts.size == 1) {
+                                                        singleCustomName = selectedPpts.first().name.substringBeforeLast(".")
+                                                    }
+                                                },
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp))
+                                            }
+                                        }
                                     }
-                                }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -314,7 +366,104 @@ fun PptToPdfScreen(
                                     style = MaterialTheme.typography.titleSmall
                                 )
                             }
+
+                            lastCreatedPdfFile?.let { pdfFile ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFF10B981).copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(24.dp))
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Saved ${pdfFile.name}", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(pdfFile.absolutePath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Button(
+                                            onClick = { onOpenPdf(pdfFile.absolutePath) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.height(36.dp)
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Open", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    }
+                }
+            }
+        }
+
+        if (showSeeAllSheet) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { showSeeAllSheet = false },
+                sheetState = sheetState,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Selected Presentations (${selectedPpts.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { selectedPpts.clear(); showSeeAllSheet = false }) {
+                            Text("Clear All", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(selectedPpts, key = { idx, d -> "${idx}_${d.uri}" }) { idx, ppt ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.Slideshow, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${idx + 1}. ${ppt.name}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(FormatUtils.formatBytes(ppt.sizeBytes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    IconButton(onClick = { selectedPpts.removeAt(idx) }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = { showSeeAllSheet = false },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Done", fontWeight = FontWeight.Bold)
                     }
                 }
             }

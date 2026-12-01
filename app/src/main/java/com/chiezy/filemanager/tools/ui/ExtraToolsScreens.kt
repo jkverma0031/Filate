@@ -22,6 +22,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,12 +50,15 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -222,7 +228,7 @@ fun ImageConverterScreen(onNavigateBack: () -> Unit) {
                 )
             }
             if (stagedImages.isNotEmpty()) {
-                item { StagedImagesPreviewRow(stagedImages) { stagedImages.removeAt(it) } }
+                item { StagedImagesPreviewRow(stagedImages, !isProcessing) }
             }
             item {
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -402,7 +408,7 @@ fun ImageWatermarkScreen(onNavigateBack: () -> Unit) {
                 )
             }
             if (stagedImages.isNotEmpty()) {
-                item { StagedImagesPreviewRow(stagedImages) { stagedImages.removeAt(it) } }
+                item { StagedImagesPreviewRow(stagedImages, !isProcessing) }
             }
             item {
                 OutlinedTextField(
@@ -566,45 +572,302 @@ private suspend fun stagePickedImagesToCache(
     result
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StagedImagesPreviewRow(
-    images: List<StagedToolImage>,
-    onRemove: (Int) -> Unit
+    images: MutableList<StagedToolImage>,
+    enabled: Boolean = true
 ) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        itemsIndexed(images, key = { idx, item -> "${idx}_${item.cacheFile.absolutePath}" }) { index, item ->
-            Column(modifier = Modifier.width(92.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(92.dp)
-                        .clip(RoundedCornerShape(12.dp))
+    var showSeeAllSheet by remember { mutableStateOf(false) }
+
+    if (images.isEmpty()) return
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("${images.size} Image(s) Selected", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            TextButton(onClick = { showSeeAllSheet = true }, enabled = enabled) {
+                Text("See All (${images.size})", fontWeight = FontWeight.Bold)
+            }
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(images, key = { idx, item -> "${idx}_${item.cacheFile.absolutePath}" }) { idx, item ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 ) {
-                    AsyncImage(
-                        model = item.cacheFile,
-                        contentDescription = item.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Surface(
-                        onClick = { onRemove(index) },
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.65f),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(22.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Close, "Remove", tint = Color.White, modifier = Modifier.size(13.dp))
+                        Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(8.dp))) {
+                            AsyncImage(
+                                model = item.cacheFile,
+                                contentDescription = item.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "${idx + 1}. ${item.name}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.width(110.dp)
+                            )
+                            Text(
+                                text = FormatUtils.formatBytes(item.sizeBytes),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (enabled) {
+                            IconButton(
+                                onClick = { images.removeAt(idx) },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
-                Text(
-                    "${item.width}×${item.height}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+            }
+        }
+    }
+
+    if (showSeeAllSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showSeeAllSheet = false },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Selected Photos (${images.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { images.clear(); showSeeAllSheet = false }) {
+                        Text("Clear All", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(images, key = { idx, item -> "${idx}_${item.cacheFile.absolutePath}" }) { idx, item ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(modifier = Modifier.size(42.dp).clip(RoundedCornerShape(8.dp))) {
+                                    AsyncImage(
+                                        model = item.cacheFile,
+                                        contentDescription = item.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${idx + 1}. ${item.name}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${item.width}x${item.height} · ${FormatUtils.formatBytes(item.sizeBytes)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { images.removeAt(idx) }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { showSeeAllSheet = false },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StagedPdfsPreviewSection(
+    files: MutableList<PickedPdfForTool>,
+    accentColor: Color,
+    enabled: Boolean = true
+) {
+    var showSeeAllSheet by remember { mutableStateOf(false) }
+
+    if (files.isEmpty()) return
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("${files.size} File(s) Selected", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            TextButton(onClick = { showSeeAllSheet = true }, enabled = enabled) {
+                Text("See All (${files.size})", fontWeight = FontWeight.Bold)
+            }
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(files, key = { idx, item -> "${idx}_${item.uri}" }) { idx, item ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(accentColor.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (item.name.endsWith(".pdf", true)) Icons.Rounded.PictureAsPdf else Icons.Rounded.Description,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "${idx + 1}. ${item.name}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.width(115.dp)
+                            )
+                            Text(
+                                text = FormatUtils.formatBytes(item.sizeBytes),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (enabled) {
+                            IconButton(
+                                onClick = { files.removeAt(idx) },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSeeAllSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showSeeAllSheet = false },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Selected Files (${files.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { files.clear(); showSeeAllSheet = false }) {
+                        Text("Clear All", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(files, key = { idx, item -> "${idx}_${item.uri}" }) { idx, item ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (item.name.endsWith(".pdf", true)) Icons.Rounded.PictureAsPdf else Icons.Rounded.Description,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${idx + 1}. ${item.name}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(FormatUtils.formatBytes(item.sizeBytes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { files.removeAt(idx) }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { showSeeAllSheet = false },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -749,23 +1012,7 @@ fun PdfCompressorScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> Unit)
             }
 
             if (selectedPdfs.isNotEmpty()) {
-                itemsIndexed(selectedPdfs, key = { idx, item -> "${idx}_${item.uri}" }) { idx, pdf ->
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(pdf.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(FormatUtils.formatBytes(pdf.sizeBytes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (!isProcessing) {
-                                IconButton(onClick = { selectedPdfs.removeAt(idx) }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-                }
+                item { StagedPdfsPreviewSection(selectedPdfs, Color(0xFF10B981), !isProcessing) }
             }
 
             item {
@@ -1672,6 +1919,10 @@ fun BatchRenamerScreen(onNavigateBack: () -> Unit) {
             }
 
             if (pickedFiles.isNotEmpty()) {
+                item { StagedPdfsPreviewSection(pickedFiles, Color(0xFF6366F1), !isProcessing) }
+            }
+
+            if (pickedFiles.isNotEmpty()) {
                 item {
                     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1806,6 +2057,10 @@ fun SecureShredderScreen(onNavigateBack: () -> Unit) {
                     accentColor = Color(0xFFEF4444),
                     onClick = { multiPicker.launch(arrayOf("*/*")) }
                 )
+            }
+
+            if (pickedFiles.isNotEmpty()) {
+                item { StagedPdfsPreviewSection(pickedFiles, Color(0xFFEF4444), !isProcessing) }
             }
 
             if (pickedFiles.isNotEmpty()) {
@@ -1956,25 +2211,10 @@ fun VideoToMp3Screen(onNavigateBack: () -> Unit) {
             }
 
             if (selectedVideos.isNotEmpty()) {
-                itemsIndexed(selectedVideos, key = { idx, item -> "${idx}_${item.uri}" }) { idx, item ->
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Headphones, contentDescription = null, tint = Color(0xFFD81B60), modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(FormatUtils.formatBytes(item.sizeBytes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (!isProcessing) {
-                                IconButton(onClick = { selectedVideos.removeAt(idx) }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-                }
+                item { StagedPdfsPreviewSection(selectedVideos, Color(0xFFD81B60), !isProcessing) }
+            }
 
-                item {
+            item {
                     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("Audio Output Settings", fontWeight = FontWeight.Bold)
@@ -2038,7 +2278,6 @@ fun VideoToMp3Screen(onNavigateBack: () -> Unit) {
             }
         }
     }
-}
 
 private fun extractAudioFromVideo(context: Context, videoUri: Uri, outputFile: File): Boolean {
     var extractor: MediaExtractor? = null
