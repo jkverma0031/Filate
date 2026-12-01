@@ -46,7 +46,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chiezy.filemanager.data.datastore.ThemePreferences
+import com.chiezy.filemanager.data.model.SubscriptionState
+import com.chiezy.filemanager.tools.model.AppTool
+import com.chiezy.filemanager.ui.components.ToolExecutionOptionsDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -174,8 +178,12 @@ fun ImageCompressScreen(
         }
     }
 
-    fun startCompress() {
-        if (selectedImages.isEmpty()) return
+    val prefs = remember { ThemePreferences.getInstance(context) }
+    val subscriptionState by prefs.subscriptionStateFlow.collectAsStateWithLifecycle(initialValue = SubscriptionState())
+    var isTaskUnlockedByAd by remember { mutableStateOf(false) }
+    var showExecutionOptionsSheet by remember { mutableStateOf(false) }
+
+    fun performCompress() {
         isProcessing = true
         progress = 0f
         resultSummary = null
@@ -221,10 +229,21 @@ fun ImageCompressScreen(
             withContext(Dispatchers.Main) {
                 progress = 1f
                 isProcessing = false
+                isTaskUnlockedByAd = false
                 resultSummary = "Saved ${compressedOutputs.size} compressed photos to ${outFolder.name} (Saved ${String.format("%.1f", savedRatio.coerceAtLeast(0f))}% space)"
                 Toast.makeText(context, "Compression complete!", Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    fun startCompress() {
+        if (selectedImages.isEmpty()) return
+        val isUnlocked = subscriptionState.isToolUnlocked(AppTool.IMAGE_COMPRESS) || isTaskUnlockedByAd
+        if (!isUnlocked) {
+            showExecutionOptionsSheet = true
+            return
+        }
+        performCompress()
     }
 
     if (showFolderPicker) {
@@ -560,6 +579,20 @@ fun ImageCompressScreen(
                     }
                 }
             }
+        }
+
+        if (showExecutionOptionsSheet) {
+            ToolExecutionOptionsDialog(
+                tool = AppTool.IMAGE_COMPRESS,
+                onWatchAdToExecute = {
+                    isTaskUnlockedByAd = true
+                    performCompress()
+                },
+                onGoPro = {
+                    // Handled via Pro screen
+                },
+                onDismiss = { showExecutionOptionsSheet = false }
+            )
         }
 
         if (showSeeAllSheet) {

@@ -17,6 +17,8 @@ android {
         versionCode = 4
         versionName = "2.1.0"
 
+        manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -99,8 +101,10 @@ dependencies {
     // ZIP
     implementation(libs.zip4j)
 
-    // Google Play Billing
+    // Google Play Billing & AdMob / UMP Ads
     implementation(libs.billing.ktx)
+    implementation(libs.play.services.ads)
+    implementation(libs.user.messaging.platform)
 
     // Barcode / QR Encoding & Decoding
     implementation(libs.zxing.core)

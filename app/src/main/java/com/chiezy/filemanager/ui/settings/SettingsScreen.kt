@@ -408,6 +408,54 @@ fun SettingsScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
+
+                        val consentInfo = remember(context) {
+                            com.google.android.ump.UserMessagingPlatform.getConsentInformation(context)
+                        }
+                        val isPrivacyOptionsRequired = remember(consentInfo) {
+                            consentInfo.privacyOptionsRequirementStatus == com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+                        }
+
+                        if (isPrivacyOptionsRequired) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val activity = context as? android.app.Activity
+                                        if (activity != null) {
+                                            com.google.android.ump.UserMessagingPlatform.showPrivacyOptionsForm(activity) { formError ->
+                                                if (formError != null) {
+                                                    android.widget.Toast.makeText(context, "Consent form unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Privacy & Ad Consent",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "Manage your ad privacy choices & consent settings",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

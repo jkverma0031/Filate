@@ -101,11 +101,20 @@ fun ToolExecutionOptionsDialog(
             // Option 1: Watch Ad to Process Once (FREE)
             Surface(
                 onClick = {
-                    scope.launch {
-                        isAdLoading = true
-                        Toast.makeText(context, "Loading ad...", Toast.LENGTH_SHORT).show()
-                        delay(1200) // Rewarded ad simulation / load
-                        isAdLoading = false
+                    val activity = context as? Activity
+                    if (activity != null) {
+                        com.chiezy.filemanager.data.ads.RewardedAdManager.showRewardedAd(
+                            activity = activity,
+                            isProUser = false,
+                            onUserEarnedReward = {
+                                onDismiss()
+                                onWatchAdToExecute()
+                            },
+                            onAdDismissed = {
+                                onDismiss()
+                            }
+                        )
+                    } else {
                         onDismiss()
                         onWatchAdToExecute()
                     }

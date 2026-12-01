@@ -136,6 +136,11 @@
             </intent-filter>
         </service>
 
+        <!-- Google AdMob Application ID -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
+
         <!-- FileProvider for Sharing -->
         <provider
             android:name="androidx.core.content.FileProvider"

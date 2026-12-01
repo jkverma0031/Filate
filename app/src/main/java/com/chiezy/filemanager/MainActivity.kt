@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +57,11 @@ class MainActivity : FragmentActivity() {
 
             LaunchedEffect(subscriptionState.isProActive) {
                 pendingIsPro = subscriptionState.isProActive
+                if (!subscriptionState.isProActive) {
+                    checkAdConsentAndInitialize()
+                } else {
+                    com.chiezy.filemanager.data.ads.RewardedAdManager.clear()
+                }
             }
 
             LaunchedEffect(themeConfig.themeMode) {
@@ -131,6 +137,44 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private fun checkAdConsentAndInitialize() {
+        val consentInfo = com.google.android.ump.UserMessagingPlatform.getConsentInformation(applicationContext)
+        val params = com.google.android.ump.ConsentRequestParameters.Builder().build()
+
+        consentInfo.requestConsentInfoUpdate(
+            this,
+            params,
+            {
+                com.google.android.ump.UserMessagingPlatform.loadAndShowConsentFormIfRequired(this) { formError ->
+                    if (formError != null) {
+                        com.chiezy.filemanager.util.AppLogger.w("MainActivity", "UMP Consent form error: ${formError.message}")
+                    }
+                    if (consentInfo.canRequestAds()) {
+                        initMobileAdsSdk()
+                    }
+                }
+            },
+            { requestError ->
+                com.chiezy.filemanager.util.AppLogger.w("MainActivity", "UMP Consent request error: ${requestError.message}")
+                if (consentInfo.canRequestAds()) {
+                    initMobileAdsSdk()
+                }
+            }
+        )
+    }
+
+    private fun initMobileAdsSdk() {
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            try {
+                com.google.android.gms.ads.MobileAds.initialize(applicationContext) {
+                    com.chiezy.filemanager.data.ads.RewardedAdManager.preloadRewardedAd(applicationContext, isProUser = false)
+                }
+            } catch (e: Exception) {
+                com.chiezy.filemanager.util.AppLogger.w("MainActivity", "Failed to initialize MobileAds SDK: ${e.message}")
             }
         }
     }
