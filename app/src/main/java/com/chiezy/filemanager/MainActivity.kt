@@ -172,10 +172,19 @@ class MainActivity : FragmentActivity() {
             try {
                 com.google.android.gms.ads.MobileAds.initialize(applicationContext) {
                     com.chiezy.filemanager.data.ads.RewardedAdManager.preloadRewardedAd(applicationContext, isProUser = false)
+                    com.chiezy.filemanager.data.ads.AppOpenAdManager.preloadAppOpenAd(applicationContext, isProUser = false)
+                    com.chiezy.filemanager.data.ads.InterstitialAdManager.preloadInterstitialAd(applicationContext, isProUser = false)
                 }
             } catch (e: Exception) {
                 com.chiezy.filemanager.util.AppLogger.w("MainActivity", "Failed to initialize MobileAds SDK: ${e.message}")
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (pendingIsPro != true) {
+            com.chiezy.filemanager.data.ads.AppOpenAdManager.showAppOpenAdIfAvailable(this, isProUser = false)
         }
     }
 

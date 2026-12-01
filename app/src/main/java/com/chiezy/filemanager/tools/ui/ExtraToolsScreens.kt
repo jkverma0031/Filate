@@ -1834,6 +1834,7 @@ fun PdfEditorLauncherScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> U
     var showStudio by remember { mutableStateOf(false) }
     var isExtracting by remember { mutableStateOf(false) }
     var baseName by remember { mutableStateOf("edited_pdf") }
+    var savedPdf by remember { mutableStateOf<File?>(null) }
 
     val addImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) {
@@ -1919,8 +1920,8 @@ fun PdfEditorLauncherScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> U
                         margin = margin
                     )
                     res.onSuccess { pdf ->
+                        savedPdf = pdf
                         Toast.makeText(context, "Saved ${pdf.name}", Toast.LENGTH_LONG).show()
-                        onOpenPdf(pdf.absolutePath)
                     }.onFailure { err ->
                         Toast.makeText(context, err.localizedMessage ?: "Export failed", Toast.LENGTH_LONG).show()
                     }
@@ -1984,6 +1985,30 @@ fun PdfEditorLauncherScreen(onNavigateBack: () -> Unit, onOpenPdf: (String) -> U
                 enabled = !isExtracting,
                 onClick = { pickPdfLauncher.launch(arrayOf("application/pdf")) }
             )
+
+            savedPdf?.let { pdf ->
+                Spacer(modifier = Modifier.height(16.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF10B981).copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF10B981))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Saved ${pdf.name}", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(pdf.absolutePath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(onClick = { onOpenPdf(pdf.absolutePath) }) { Text("Open") }
+                    }
+                }
+            }
         }
     }
 }

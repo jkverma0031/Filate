@@ -176,9 +176,6 @@ fun DocumentToPdfScreen(
             if (!cancelFlag.get() && convertedPdfs.isNotEmpty()) {
                 isTaskUnlockedByAd = false
                 Toast.makeText(context, "Successfully converted ${convertedPdfs.size} PDF(s)", Toast.LENGTH_LONG).show()
-                if (convertedPdfs.size == 1) {
-                    onOpenPdf(convertedPdfs.first().absolutePath)
-                }
             }
         }
     }
