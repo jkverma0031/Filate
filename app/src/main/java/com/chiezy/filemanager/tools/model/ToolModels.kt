@@ -181,5 +181,16 @@ enum class AppTool(
         playProductId = "tool_secure_shredder",
         supportedExtensions = setOf("*"),
         supportsMultiInput = true
+    ),
+    LOCAL_TRANSFER(
+        id = "local_transfer",
+        displayName = "Filate Local Share",
+        shortDescription = "Transfer files at ultra-fast Wi-Fi speeds between devices with zero mobile data",
+        category = ToolCategory.FILE_UTILITIES,
+        isFreeByDefault = true,
+        priceInr = 0,
+        playProductId = null,
+        supportedExtensions = setOf("*"),
+        supportsMultiInput = true
     )
 }

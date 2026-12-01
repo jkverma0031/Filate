@@ -14,22 +14,28 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,12 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.chiezy.filemanager.data.model.DesignerTheme
 import com.chiezy.filemanager.data.model.FileItem
 import com.chiezy.filemanager.ui.theme.LocalThemeStyle
@@ -105,10 +111,7 @@ fun FileItemGrid(
         shape = cardShape,
         border = if (isSelected) {
             if (isCustomTheme) {
-                BorderStroke(
-                    2.dp,
-                    selectedBrush
-                )
+                BorderStroke(2.dp, selectedBrush)
             } else {
                 BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
             }
@@ -125,68 +128,88 @@ fun FileItemGrid(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(if (isMedia) 0.dp else 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (isMedia) {
-                    val mediaClipShape = if (isCustomTheme) RectangleShape else RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(88.dp)
-                            .clip(mediaClipShape)
-                            .then(
-                                if (isCustomTheme) {
-                                    Modifier.border(0.6.dp, themeStyle.cardBorderColor.copy(alpha = 0.45f), mediaClipShape)
-                                } else {
-                                    Modifier.border(
-                                        0.8.dp,
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                        mediaClipShape
-                                    )
-                                }
-                            )
-                    ) {
-                        FileThumbnail(
-                            item = item,
-                            size = 88.dp,
-                            showBackground = false,
-                            modifier = Modifier.fillMaxSize()
-                        )
+            if (isMedia) {
+                // ── Media Previews: Full-bleed square tile with NO file name overlay ──
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(118.dp)
+                        .clip(cardShape)
+                ) {
+                    FileThumbnail(
+                        item = item,
+                        size = 118.dp,
+                        showBackground = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    // Video Duration Badge on Bottom Right Corner
+                    if (item.category == FileCategory.VIDEOS) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.Black.copy(alpha = 0.72f),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "VIDEO",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
                     }
-                } else {
+                }
+            } else {
+                // ── Standard Folder / Document Grid Card ──
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     FileThumbnail(
                         item = item,
                         size = 44.dp,
                         showBackground = false,
                         modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                     )
-                }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-
-                if (item.isDirectory && item.childCount != null) {
                     Text(
-                        text = if (item.childCount == 1) "1 item" else "${item.childCount} items",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = item.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 4.dp)
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 6.dp)
                     )
+
+                    if (item.isDirectory && item.childCount != null) {
+                        Text(
+                            text = if (item.childCount == 1) "1 item" else "${item.childCount} items",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                    }
                 }
             }
 

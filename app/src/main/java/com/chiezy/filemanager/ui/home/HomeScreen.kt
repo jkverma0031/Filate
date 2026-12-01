@@ -19,14 +19,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.toMutableStateList
 import com.chiezy.filemanager.ui.theme.shortListStretch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +65,7 @@ import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.BrandingWatermark
 import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -189,8 +197,10 @@ fun HomeScreen(
     val context = LocalContext.current
     val themePreferences = remember { ThemePreferences.getInstance(context) }
     val subscriptionState by themePreferences.subscriptionStateFlow.collectAsStateWithLifecycle(initialValue = SubscriptionState())
+    val homeSections by themePreferences.homeSectionsFlow.collectAsStateWithLifecycle(initialValue = ThemePreferences.DEFAULT_HOME_SECTIONS)
 
     var showCloudDialog by remember { mutableStateOf(false) }
+    var showHomeLayoutSheet by remember { mutableStateOf(false) }
     var isConvertingPdf by remember { mutableStateOf(false) }
     var lockedToolForSheet by remember { mutableStateOf<AppTool?>(null) }
     var showEditorStartDialog by remember { mutableStateOf(false) }
@@ -442,6 +452,14 @@ fun HomeScreen(
                             )
                         }
 
+                        // Home Layout Customizer Action
+                        IconButton(onClick = { showHomeLayoutSheet = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Edit Home Layout"
+                            )
+                        }
+
                         // Settings Action
                         IconButton(onClick = onNavigateToSettings) {
                             Icon(
@@ -499,18 +517,16 @@ fun HomeScreen(
                     .shortListStretch { homeScrollState.canScrollForward || homeScrollState.canScrollBackward }
                     .verticalScroll(homeScrollState)
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // ── Section 1: Storage & Cleaner Card (Top) ──
+                // ── Storage & Cleaner Top Summary Card ──
                 StorageAndCleanerCard(
                     storageInfo = uiState.storageInfo,
-                    onCardClick = {
-                        onNavigateToBrowser(viewModel.getInternalStoragePath())
-                    },
+                    onCardClick = { onNavigateToBrowser(viewModel.getInternalStoragePath()) },
                     onCleanClick = onNavigateToCleaner
                 )
 
-                // ── Section 2: Pinned Items (Directly below Internal Storage Card) ──
+                // ── Pinned Items Row (if present) ──
                 if (pinnedItems.isNotEmpty()) {
                     Column {
                         Row(
@@ -559,7 +575,7 @@ fun HomeScreen(
                                         FileUtils.isVideo(file) -> onNavigateToVideoPlayer(item.path)
                                         FileUtils.isPdf(file) -> onNavigateToPdfViewer(item.path)
                                         FileUtils.isAudio(file) -> onNavigateToAudioPlayer(file.parent ?: "", 0)
-                                        FileUtils.isApk(file) -> onNavigateToApkInstaller(item.path)
+                                        FileUtils.isApk(file) -> FileUtils.installApk(context, file)
                                         FileUtils.isInAppDocument(file) -> onNavigateToDocumentViewer(item.path)
                                         else -> FileUtils.openFile(context, file)
                                     }
@@ -570,226 +586,248 @@ fun HomeScreen(
                     }
                 }
 
-                // ── Section 3: Quick Categories Grid (2 rows × 3 columns) ──
-                Column {
-                    Text(
-                        text = "Categories",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    CategoriesGrid(
-                        categoryCounts = uiState.categoryCounts,
-                        onCategoryClick = { category ->
-                            when (category) {
-                                FileCategory.DOWNLOADS -> {
-                                    val dir = File(viewModel.getDownloadsPath())
-                                    if (!dir.exists()) dir.mkdirs()
-                                    onNavigateToBrowser(dir.absolutePath)
+                // ── Dynamic Reorderable Sections (Default: TOOLS, STORAGE, CATEGORIES, QUICK_ACCESS) ──
+                homeSections.forEach { sectionKey ->
+                    when (sectionKey) {
+                        "TOOLS" -> {
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Tools",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    TextButton(
+                                        onClick = onNavigateToAllTools,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "View All",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
-                                else -> onNavigateToCategory(category.name)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                PdfToolsSection(
+                                    subscriptionState = subscriptionState,
+                                    onImageEditorClick = { showEditorStartDialog = true },
+                                    onImgToPdfClick = { imagePickerLauncher.launch("image/*") },
+                                    onScanPdfClick = { launchScanPdf() },
+                                    onWordToPdfClick = {
+                                        if (subscriptionState.isToolUnlocked(AppTool.WORD_TO_PDF)) {
+                                            onNavigateToDocToPdf("word")
+                                        } else {
+                                            lockedToolForSheet = AppTool.WORD_TO_PDF
+                                        }
+                                    },
+                                    onDocxToPdfClick = {
+                                        if (subscriptionState.isToolUnlocked(AppTool.DOCX_TO_PDF)) {
+                                            onNavigateToDocToPdf("docx")
+                                        } else {
+                                            lockedToolForSheet = AppTool.DOCX_TO_PDF
+                                        }
+                                    },
+                                    onMergePdfClick = {
+                                        if (subscriptionState.isToolUnlocked(AppTool.PDF_MERGE)) {
+                                            onNavigateToPdfMerge()
+                                        } else {
+                                            lockedToolForSheet = AppTool.PDF_MERGE
+                                        }
+                                    },
+                                    onCompressClick = {
+                                        if (subscriptionState.isToolUnlocked(AppTool.IMAGE_COMPRESS)) {
+                                            onNavigateToImageCompress()
+                                        } else {
+                                            lockedToolForSheet = AppTool.IMAGE_COMPRESS
+                                        }
+                                    },
+                                    onBarcodeScannerClick = onNavigateToBarcodeScanner,
+                                    onPdfEditorClick = {
+                                        if (subscriptionState.isToolUnlocked(AppTool.PDF_EDITOR)) {
+                                            onNavigateToUtilityTool(AppTool.PDF_EDITOR.id)
+                                        } else {
+                                            lockedToolForSheet = AppTool.PDF_EDITOR
+                                        }
+                                    },
+                                    onPdfCompressClick = {
+                                        if (subscriptionState.isToolUnlocked(AppTool.PDF_COMPRESSOR)) {
+                                            onNavigateToUtilityTool(AppTool.PDF_COMPRESSOR.id)
+                                        } else {
+                                            lockedToolForSheet = AppTool.PDF_COMPRESSOR
+                                        }
+                                    },
+                                    onWatermarkClick = {
+                                        if (subscriptionState.isToolUnlocked(AppTool.IMAGE_WATERMARK)) {
+                                            onNavigateToUtilityTool(AppTool.IMAGE_WATERMARK.id)
+                                        } else {
+                                            lockedToolForSheet = AppTool.IMAGE_WATERMARK
+                                        }
+                                    },
+                                    onVideoToMp3Click = {
+                                        if (subscriptionState.isToolUnlocked(AppTool.VIDEO_TO_MP3)) {
+                                            onNavigateToUtilityTool(AppTool.VIDEO_TO_MP3.id)
+                                        } else {
+                                            lockedToolForSheet = AppTool.VIDEO_TO_MP3
+                                        }
+                                    }
+                                )
                             }
                         }
-                    )
-                }
 
-                // ── Section 4: Storage (Internal, External Drives, Cloud Storage, Private Vault) ──
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Storage",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        TextButton(
-                            onClick = onNavigateToStorageAnalysis,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Icon(Icons.Rounded.PieChart, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Analyze",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    StorageSection(
-                        storageInfo = uiState.storageInfo,
-                        devices = uiState.devices,
-                        isVaultHidden = securityConfig.privateVaultHiddenFromHome,
-                        onInternalClick = { onNavigateToBrowser(viewModel.getInternalStoragePath()) },
-                        onSdCardClick = { path ->
-                            if (path.isNotEmpty()) {
-                                onNavigateToBrowser(path)
-                            } else {
-                                Toast.makeText(context, "No external storage connected", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onCloudClick = { showCloudDialog = true },
-                        onPrivateVaultClick = onNavigateToPrivateStorage
-                    )
-                }
-
-                // ── Section 5: Tools (4x2 Grid + View All Categorywise) ──
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Tools",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        TextButton(
-                            onClick = onNavigateToAllTools,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "View All",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    PdfToolsSection(
-                        subscriptionState = subscriptionState,
-                        onImageEditorClick = { showEditorStartDialog = true },
-                        onImgToPdfClick = { imagePickerLauncher.launch("image/*") },
-                        onScanPdfClick = { launchScanPdf() },
-                        onWordToPdfClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.WORD_TO_PDF)) {
-                                onNavigateToDocToPdf("word")
-                            } else {
-                                lockedToolForSheet = AppTool.WORD_TO_PDF
-                            }
-                        },
-                        onDocxToPdfClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.DOCX_TO_PDF)) {
-                                onNavigateToDocToPdf("docx")
-                            } else {
-                                lockedToolForSheet = AppTool.DOCX_TO_PDF
-                            }
-                        },
-                        onMergePdfClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.PDF_MERGE)) {
-                                onNavigateToPdfMerge()
-                            } else {
-                                lockedToolForSheet = AppTool.PDF_MERGE
-                            }
-                        },
-                        onCompressClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.IMAGE_COMPRESS)) {
-                                onNavigateToImageCompress()
-                            } else {
-                                lockedToolForSheet = AppTool.IMAGE_COMPRESS
-                            }
-                        },
-                        onBarcodeScannerClick = onNavigateToBarcodeScanner,
-                        onPdfEditorClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.PDF_EDITOR)) {
-                                onNavigateToUtilityTool(AppTool.PDF_EDITOR.id)
-                            } else {
-                                lockedToolForSheet = AppTool.PDF_EDITOR
-                            }
-                        },
-                        onPdfCompressClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.PDF_COMPRESSOR)) {
-                                onNavigateToUtilityTool(AppTool.PDF_COMPRESSOR.id)
-                            } else {
-                                lockedToolForSheet = AppTool.PDF_COMPRESSOR
-                            }
-                        },
-                        onWatermarkClick = {
-                            if (subscriptionState.isToolUnlocked(AppTool.IMAGE_WATERMARK)) {
-                                onNavigateToUtilityTool(AppTool.IMAGE_WATERMARK.id)
-                            } else {
-                                lockedToolForSheet = AppTool.IMAGE_WATERMARK
-                            }
-                        },
-                        onVideoToMp3Click = {
-                            if (subscriptionState.isToolUnlocked(AppTool.VIDEO_TO_MP3)) {
-                                onNavigateToUtilityTool(AppTool.VIDEO_TO_MP3.id)
-                            } else {
-                                lockedToolForSheet = AppTool.VIDEO_TO_MP3
+                        "STORAGE" -> {
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Storage",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    TextButton(
+                                        onClick = onNavigateToStorageAnalysis,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.PieChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Analyze",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                StorageSection(
+                                    storageInfo = uiState.storageInfo,
+                                    devices = uiState.devices,
+                                    isVaultHidden = securityConfig.privateVaultHiddenFromHome,
+                                    onInternalClick = { onNavigateToBrowser(viewModel.getInternalStoragePath()) },
+                                    onSdCardClick = { path ->
+                                        if (path.isNotEmpty()) {
+                                            onNavigateToBrowser(path)
+                                        } else {
+                                            Toast.makeText(context, "No external storage connected", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onCloudClick = { showCloudDialog = true },
+                                    onPrivateVaultClick = onNavigateToPrivateStorage
+                                )
                             }
                         }
-                    )
-                }
 
-                // ── Section 6: Quick Access (Recent Files, Trash, Share Files, Storage Analysis) ──
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val themeStyle = LocalThemeStyle.current
-                    val recentTint = resolveTileColor(themeStyle, 0, MaterialTheme.colorScheme.primary)
-                    val trashTint = resolveTileColor(themeStyle, 1, MaterialTheme.colorScheme.error)
-                    val transferTint = resolveTileColor(themeStyle, 2, Color(0xFF00897B))
-                    val analyzeTint = resolveTileColor(themeStyle, 3, Color(0xFF8E24AA))
-                    Text(
-                        text = "Quick Access",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        QuickAccessTile(
-                            icon = Icons.Default.AccessTime,
-                            iconTint = recentTint,
-                            title = "Recent Files",
-                            subtitle = "View recent activity",
-                            onClick = onNavigateToRecentFiles,
-                            modifier = Modifier.weight(1f)
-                        )
+                        "CATEGORIES" -> {
+                            Column {
+                                Text(
+                                    text = "Categories",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                CategoriesGrid(
+                                    categoryCounts = uiState.categoryCounts,
+                                    onCategoryClick = { category ->
+                                        when (category) {
+                                            FileCategory.DOWNLOADS -> {
+                                                val dir = File(viewModel.getDownloadsPath())
+                                                if (!dir.exists()) dir.mkdirs()
+                                                onNavigateToBrowser(dir.absolutePath)
+                                            }
+                                            else -> onNavigateToCategory(category.name)
+                                        }
+                                    }
+                                )
+                            }
+                        }
 
-                        QuickAccessTile(
-                            icon = Icons.Default.Delete,
-                            iconTint = trashTint,
-                            title = "Trash",
-                            subtitle = "Restore or empty",
-                            onClick = onNavigateToTrash,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        QuickAccessTile(
-                            icon = Icons.Rounded.SwapHoriz,
-                            iconTint = transferTint,
-                            title = "Share Files",
-                            subtitle = "Filate P2P direct share",
-                            onClick = onNavigateToLocalTransfer,
-                            modifier = Modifier.weight(1f)
-                        )
+                        "QUICK_ACCESS" -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                val themeStyle = LocalThemeStyle.current
+                                val recentTint = resolveTileColor(themeStyle, 0, MaterialTheme.colorScheme.primary)
+                                val trashTint = resolveTileColor(themeStyle, 1, MaterialTheme.colorScheme.error)
+                                val transferTint = resolveTileColor(themeStyle, 2, Color(0xFF00897B))
+                                val analyzeTint = resolveTileColor(themeStyle, 3, Color(0xFF8E24AA))
+                                Text(
+                                    text = "Quick Access",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    QuickAccessTile(
+                                        icon = Icons.Default.AccessTime,
+                                        iconTint = recentTint,
+                                        title = "Recent Files",
+                                        subtitle = "View recent activity",
+                                        onClick = onNavigateToRecentFiles,
+                                        modifier = Modifier.weight(1f)
+                                    )
 
-                        QuickAccessTile(
-                            icon = Icons.Rounded.PieChart,
-                            iconTint = analyzeTint,
-                            title = "Storage Analysis",
-                            subtitle = "Folders & large files",
-                            onClick = onNavigateToStorageAnalysis,
-                            modifier = Modifier.weight(1f)
-                        )
+                                    QuickAccessTile(
+                                        icon = Icons.Default.Delete,
+                                        iconTint = trashTint,
+                                        title = "Trash",
+                                        subtitle = "Restore or empty",
+                                        onClick = onNavigateToTrash,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    QuickAccessTile(
+                                        icon = Icons.Rounded.SwapHoriz,
+                                        iconTint = transferTint,
+                                        title = "Share Files",
+                                        subtitle = "Filate P2P direct share",
+                                        onClick = onNavigateToLocalTransfer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                        QuickAccessTile(
+                                        icon = Icons.Rounded.PieChart,
+                                        iconTint = analyzeTint,
+                                        title = "Storage Analysis",
+                                        subtitle = "Folders & large files",
+                                        onClick = onNavigateToStorageAnalysis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showHomeLayoutSheet) {
+        HomeLayoutEditorSheet(
+            currentSections = homeSections,
+            onSaveSections = { newSections ->
+                scope.launch { themePreferences.updateHomeSections(newSections) }
+            },
+            onResetDefault = {
+                scope.launch { themePreferences.updateHomeSections(ThemePreferences.DEFAULT_HOME_SECTIONS) }
+            },
+            onDismiss = { showHomeLayoutSheet = false }
+        )
     }
 
     if (showWordPickerDialog) {
@@ -1132,6 +1170,19 @@ fun HomeScreen(
         )
     }
 
+    if (showHomeLayoutSheet) {
+        HomeLayoutEditorSheet(
+            currentSections = homeSections,
+            onSaveSections = { newSections ->
+                scope.launch { themePreferences.updateHomeSections(newSections) }
+            },
+            onResetDefault = {
+                scope.launch { themePreferences.updateHomeSections(ThemePreferences.DEFAULT_HOME_SECTIONS) }
+            },
+            onDismiss = { showHomeLayoutSheet = false }
+        )
+    }
+
     lockedToolForSheet?.let { tool ->
         val priceText = toolProducts[tool]?.oneTimePurchaseOfferDetails?.formattedPrice
         ToolUnlockSheet(
@@ -1150,6 +1201,130 @@ fun HomeScreen(
             },
             onDismiss = { lockedToolForSheet = null }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeLayoutEditorSheet(
+    currentSections: List<String>,
+    onSaveSections: (List<String>) -> Unit,
+    onResetDefault: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sectionsList = remember(currentSections) { currentSections.toMutableStateList() }
+
+    val sectionLabels = remember {
+        mapOf(
+            "TOOLS" to "Tools Grid (4x2 Quick Tools)",
+            "STORAGE" to "Storage Cards (Internal, SD, Vault)",
+            "CATEGORIES" to "Categories Grid (Images, Video, Doc, etc)",
+            "QUICK_ACCESS" to "Quick Access Shortcuts (Recents, Trash, Share)"
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Customize Home Layout", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Reorder home screen sections", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = {
+                    onResetDefault()
+                    onDismiss()
+                }) {
+                    Text("Reset Default")
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(sectionsList, key = { idx, item -> "${idx}_$item" }) { idx, sectionKey ->
+                    val label = sectionLabels[sectionKey] ?: sectionKey
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                IconButton(
+                                    onClick = {
+                                        if (idx > 0) {
+                                            val tmp = sectionsList[idx]
+                                            sectionsList[idx] = sectionsList[idx - 1]
+                                            sectionsList[idx - 1] = tmp
+                                        }
+                                    },
+                                    enabled = idx > 0,
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move Up", modifier = Modifier.size(16.dp))
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (idx < sectionsList.lastIndex) {
+                                            val tmp = sectionsList[idx]
+                                            sectionsList[idx] = sectionsList[idx + 1]
+                                            sectionsList[idx + 1] = tmp
+                                        }
+                                    },
+                                    enabled = idx < sectionsList.lastIndex,
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move Down", modifier = Modifier.size(16.dp))
+                                }
+                            }
+
+                            Spacer(Modifier.width(10.dp))
+
+                            Text(
+                                text = "${idx + 1}. $label",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = {
+                    onSaveSections(sectionsList.toList())
+                    onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("Save Layout", fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 

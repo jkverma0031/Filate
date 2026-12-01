@@ -42,6 +42,14 @@ class ThemePreferences private constructor(private val context: Context) {
         private val KEY_SHOW_HIDDEN_FILES = booleanPreferencesKey("show_hidden_files")
         private val KEY_SEARCH_HISTORY = stringSetPreferencesKey("search_history")
         private val KEY_PINNED_PATHS = stringSetPreferencesKey("pinned_paths")
+        private val KEY_HOME_SECTIONS = stringPreferencesKey("home_sections")
+
+        val DEFAULT_HOME_SECTIONS = listOf(
+            "TOOLS",
+            "STORAGE",
+            "CATEGORIES",
+            "QUICK_ACCESS"
+        )
 
         @Volatile
         private var INSTANCE: ThemePreferences? = null
@@ -142,6 +150,21 @@ class ThemePreferences private constructor(private val context: Context) {
 
     val pinnedPathsFlow: Flow<Set<String>> = context.dataStore.data.map { prefs ->
         prefs[KEY_PINNED_PATHS] ?: emptySet()
+    }
+
+    val homeSectionsFlow: Flow<List<String>> = context.dataStore.data.map { prefs ->
+        val saved = prefs[KEY_HOME_SECTIONS]
+        if (!saved.isNullOrBlank()) {
+            saved.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        } else {
+            DEFAULT_HOME_SECTIONS
+        }
+    }
+
+    suspend fun updateHomeSections(sections: List<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_HOME_SECTIONS] = sections.joinToString(",")
+        }
     }
 
     suspend fun togglePin(path: String) {
