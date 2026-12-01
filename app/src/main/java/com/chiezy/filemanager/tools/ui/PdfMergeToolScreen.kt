@@ -208,6 +208,7 @@ fun PdfMergeToolScreen(
                     isMerging = false
                     isTaskUnlockedByAd = false
                     mergedOutputs.add(outFile)
+                    selectedPdfs.clear()
                     Toast.makeText(context, "Merged PDF saved: ${outFile.name}", Toast.LENGTH_LONG).show()
                 }
             }.onFailure { err ->

@@ -205,6 +205,7 @@ fun ImageCompressScreen(
                 progress = 1f
                 isProcessing = false
                 isTaskUnlockedByAd = false
+                selectedImages.clear()
                 Toast.makeText(context, "Saved ${compressedOutputs.size} compressed photos", Toast.LENGTH_LONG).show()
             }
         }

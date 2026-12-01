@@ -222,6 +222,7 @@ fun ImageConverterScreen(
                 progress = 1f
                 isProcessing = false
                 isTaskUnlockedByAd = false
+                pickedImages.clear()
                 Toast.makeText(context, "Successfully converted ${convertedOutputs.size} image(s)", Toast.LENGTH_LONG).show()
             }
         }

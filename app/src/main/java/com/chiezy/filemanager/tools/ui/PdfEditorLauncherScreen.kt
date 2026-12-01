@@ -207,6 +207,10 @@ fun PdfEditorLauncherScreen(
                     res.onSuccess { pdf ->
                         isTaskUnlockedByAd = false
                         editedOutputs.add(pdf)
+                        selectedPdfUri = null
+                        pdfFileName = ""
+                        pdfTotalPages = 0
+                        studioPages.clear()
                         MediaScannerConnection.scanFile(context, arrayOf(pdf.absolutePath), null, null)
                         Toast.makeText(context, "Saved ${pdf.name}", Toast.LENGTH_LONG).show()
                     }.onFailure { err ->

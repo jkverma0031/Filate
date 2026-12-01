@@ -167,6 +167,7 @@ fun PptToPdfScreen(
 
             if (convertedPdfs.isNotEmpty()) {
                 isTaskUnlockedByAd = false
+                selectedPpts.clear()
                 Toast.makeText(context, "PPT to PDF Conversion Complete!", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(context, "Conversion failed", Toast.LENGTH_SHORT).show()

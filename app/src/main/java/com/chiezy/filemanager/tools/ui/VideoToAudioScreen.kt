@@ -197,6 +197,7 @@ fun VideoToAudioScreen(
                 progress = 1f
                 isProcessing = false
                 isTaskUnlockedByAd = false
+                selectedVideos.clear()
                 Toast.makeText(context, "Extracted ${extractedOutputs.size} audio file(s)", Toast.LENGTH_LONG).show()
             }
         }

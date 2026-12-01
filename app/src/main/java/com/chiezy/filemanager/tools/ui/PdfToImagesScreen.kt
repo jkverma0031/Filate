@@ -154,6 +154,9 @@ fun PdfToImagesScreen(
                         isProcessing = false
                         isTaskUnlockedByAd = false
                         exportedOutputs.addAll(created)
+                        selectedPdfUri = null
+                        pdfFileName = ""
+                        pdfTotalPages = 0
                         Toast.makeText(context, "Exported ${created.size} image(s)", Toast.LENGTH_LONG).show()
                     }
                 }

@@ -208,6 +208,7 @@ fun PdfCompressorScreen(
                 withContext(Dispatchers.Main) {
                     isProcessing = false
                     isTaskUnlockedByAd = false
+                    selectedPdfs.clear()
                     Toast.makeText(context, "Compressed ${savedPdfs.size} PDF(s)", Toast.LENGTH_LONG).show()
                 }
             } catch (_: CancellationException) {

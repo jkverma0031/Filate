@@ -186,6 +186,7 @@ fun DocumentToPdfScreen(
             isConverting = false
             if (!cancelFlag.get() && convertedPdfs.isNotEmpty()) {
                 isTaskUnlockedByAd = false
+                selectedDocs.clear()
                 Toast.makeText(context, "Successfully converted ${convertedPdfs.size} PDF(s)", Toast.LENGTH_LONG).show()
             }
         }
