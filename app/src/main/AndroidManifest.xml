@@ -39,11 +39,12 @@
         android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- Local Wi-Fi / LAN File Transfer & Billing -->
+    <!-- Local Wi-Fi / LAN File Transfer, AdMob Advertising ID & Billing -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
 
     <!-- Direct APK Installation -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
