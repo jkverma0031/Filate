@@ -1,24 +1,39 @@
 # Filate ProGuard / R8 Rules
 
-# Keep Kotlin Serialization routes & models
--keepattributes *Annotation*, InnerClasses
--dontnote kotlinx.serialization.AnnotationsKt
--keepclassmembers class kotlinx.serialization.json.** {
+# Keep Kotlinx Serialization routes & data models
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keepclassmembers class * {
     *** Companion;
 }
--keepclasseswithmembers class kotlinx.serialization.json.** {
+-keepclasseswithmembers class * {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class com.chiezy.filemanager.ui.navigation.**$$serializer { *; }
--keepclassmembers class com.chiezy.filemanager.ui.navigation.** {
-    *** Companion;
+-keepclassmembers class * {
+    @kotlinx.serialization.SerialName <fields>;
 }
+-keep,includedescriptorclasses class com.chiezy.filemanager.ui.navigation.** { *; }
+-keep,includedescriptorclasses class com.chiezy.filemanager.data.model.** { *; }
+-keep,includedescriptorclasses class com.chiezy.filemanager.tools.model.** { *; }
+
+# Keep Activity Component Aliases (for Pro launcher icon switching)
+-keep class com.chiezy.filemanager.LauncherDefault { *; }
+-keep class com.chiezy.filemanager.LauncherPro { *; }
+-keep class com.chiezy.filemanager.MainActivity { *; }
 
 # Keep Google Play Billing
 -keep class com.android.billingclient.** { *; }
 
+# Keep Google AdMob & UMP
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.android.ump.** { *; }
+
+# Keep Coil & Media3
+-keep class io.coilkt.** { *; }
+-keep class androidx.media3.** { *; }
+
 # Keep Zip4j & Security Crypto
 -keep class net.lingala.zip4j.** { *; }
+-keep class androidx.security.crypto.** { *; }
 
 # Strip debug/verbose logs in release builds
 -assumenosideeffects class android.util.Log {
