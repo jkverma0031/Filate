@@ -43,6 +43,9 @@ class MainActivity : FragmentActivity() {
         val splashScreen = installSplashScreen()
         splashScreen.setKeepOnScreenCondition { !isThemeReady }
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            AppIconManager.recordLaunch(applicationContext)
+        }
         enableEdgeToEdge()
 
         val themePreferences = ThemePreferences.getInstance(applicationContext)
@@ -57,6 +60,9 @@ class MainActivity : FragmentActivity() {
 
             LaunchedEffect(subscriptionState.isProActive) {
                 pendingIsPro = subscriptionState.isProActive
+                if (AppIconManager.isSecondOrLaterLaunch(applicationContext)) {
+                    AppIconManager.syncProIcon(applicationContext, subscriptionState.isProActive)
+                }
                 if (!subscriptionState.isProActive) {
                     checkAdConsentAndInitialize()
                 } else {
@@ -180,6 +186,14 @@ class MainActivity : FragmentActivity() {
                 com.chiezy.filemanager.util.AppLogger.w("MainActivity", "Failed to initialize MobileAds SDK: ${e.message}")
             }
         }
+    }
+
+    override fun onStop() {
+        val isPro = pendingIsPro
+        if (!isChangingConfigurations && isPro != null) {
+            AppIconManager.syncProIcon(applicationContext, isPro)
+        }
+        super.onStop()
     }
 
     override fun onDestroy() {

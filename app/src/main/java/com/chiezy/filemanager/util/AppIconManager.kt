@@ -12,6 +12,26 @@ object AppIconManager {
 
     private const val ALIAS_DEFAULT = "com.chiezy.filemanager.LauncherDefault"
     private const val ALIAS_PRO = "com.chiezy.filemanager.LauncherPro"
+    private const val PREFS_NAME = "filate_icon_prefs"
+    private const val KEY_LAUNCH_COUNT = "launch_count"
+
+    /**
+     * Records an app launch and returns the updated total launch count.
+     */
+    fun recordLaunch(context: Context): Int {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val count = prefs.getInt(KEY_LAUNCH_COUNT, 0) + 1
+        prefs.edit().putInt(KEY_LAUNCH_COUNT, count).apply()
+        return count
+    }
+
+    /**
+     * Returns true once the app has been launched at least twice.
+     */
+    fun isSecondOrLaterLaunch(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getInt(KEY_LAUNCH_COUNT, 0) >= 2
+    }
 
     fun syncProIcon(context: Context, isPro: Boolean) {
         try {
