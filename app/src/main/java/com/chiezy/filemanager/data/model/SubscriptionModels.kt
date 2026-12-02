@@ -14,7 +14,7 @@ enum class SubscriptionPlan(
     WEEKLY(
         id = "weekly",
         title = "Weekly",
-        priceDisplay = "₹69",
+        priceDisplay = "₹49",
         periodLabel = "per week",
         badge = null,
         discountBadge = null,
@@ -23,19 +23,19 @@ enum class SubscriptionPlan(
     MONTHLY(
         id = "monthly",
         title = "Monthly",
-        priceDisplay = "₹249",
+        priceDisplay = "₹149",
         periodLabel = "per month",
         badge = "MOST POPULAR",
-        discountBadge = "SAVE 17%",
+        discountBadge = "SAVE 29%",
         durationDays = 30
     ),
     YEARLY(
         id = "yearly",
         title = "Yearly",
-        priceDisplay = "₹2499",
+        priceDisplay = "₹999",
         periodLabel = "per year",
         badge = "BEST VALUE",
-        discountBadge = "SAVE 31%",
+        discountBadge = "SAVE 61%",
         durationDays = 365
     )
 }

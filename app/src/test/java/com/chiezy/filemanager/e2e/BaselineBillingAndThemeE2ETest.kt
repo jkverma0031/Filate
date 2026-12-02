@@ -48,21 +48,21 @@ class BaselineBillingAndThemeE2ETest {
     @Test
     fun tier1_subscriptionPlan_pricingDurationAndBadgesConsistent() {
         assertEquals("weekly", SubscriptionPlan.WEEKLY.id)
-        assertEquals("₹69", SubscriptionPlan.WEEKLY.priceDisplay)
+        assertEquals("₹49", SubscriptionPlan.WEEKLY.priceDisplay)
         assertEquals(7, SubscriptionPlan.WEEKLY.durationDays)
         assertNull(SubscriptionPlan.WEEKLY.badge)
 
         assertEquals("monthly", SubscriptionPlan.MONTHLY.id)
-        assertEquals("₹249", SubscriptionPlan.MONTHLY.priceDisplay)
+        assertEquals("₹149", SubscriptionPlan.MONTHLY.priceDisplay)
         assertEquals(30, SubscriptionPlan.MONTHLY.durationDays)
         assertEquals("MOST POPULAR", SubscriptionPlan.MONTHLY.badge)
-        assertEquals("SAVE 17%", SubscriptionPlan.MONTHLY.discountBadge)
+        assertEquals("SAVE 29%", SubscriptionPlan.MONTHLY.discountBadge)
 
         assertEquals("yearly", SubscriptionPlan.YEARLY.id)
-        assertEquals("₹2499", SubscriptionPlan.YEARLY.priceDisplay)
+        assertEquals("₹999", SubscriptionPlan.YEARLY.priceDisplay)
         assertEquals(365, SubscriptionPlan.YEARLY.durationDays)
         assertEquals("BEST VALUE", SubscriptionPlan.YEARLY.badge)
-        assertEquals("SAVE 31%", SubscriptionPlan.YEARLY.discountBadge)
+        assertEquals("SAVE 61%", SubscriptionPlan.YEARLY.discountBadge)
 
         assertTrue(SubscriptionPlan.WEEKLY.durationDays < SubscriptionPlan.MONTHLY.durationDays)
         assertTrue(SubscriptionPlan.MONTHLY.durationDays < SubscriptionPlan.YEARLY.durationDays)

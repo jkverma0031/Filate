@@ -579,7 +579,13 @@ fun AppNavHost(
 
         composable<PremiumRoute> {
             com.chiezy.filemanager.ui.premium.PremiumScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(HomeRoute) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                }
             )
         }
 

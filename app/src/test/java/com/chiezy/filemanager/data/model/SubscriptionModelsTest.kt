@@ -9,9 +9,9 @@ class SubscriptionModelsTest {
 
     @Test
     fun `india pricing matches configured weekly monthly yearly rates`() {
-        assertEquals("₹69", SubscriptionPlan.WEEKLY.priceDisplay)
-        assertEquals("₹249", SubscriptionPlan.MONTHLY.priceDisplay)
-        assertEquals("₹2499", SubscriptionPlan.YEARLY.priceDisplay)
+        assertEquals("₹49", SubscriptionPlan.WEEKLY.priceDisplay)
+        assertEquals("₹149", SubscriptionPlan.MONTHLY.priceDisplay)
+        assertEquals("₹999", SubscriptionPlan.YEARLY.priceDisplay)
         assertEquals(7, SubscriptionPlan.WEEKLY.durationDays)
         assertEquals(30, SubscriptionPlan.MONTHLY.durationDays)
         assertEquals(365, SubscriptionPlan.YEARLY.durationDays)

@@ -221,12 +221,10 @@ fun PremiumScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            PlanPointRow("Basic File Manager", isPro = false)
-                            PlanPointRow("Ad-Supported Tools", isPro = false)
-                            PlanPointRow("Classic Theme Only", isPro = false)
-                            PlanPointRow("Standard Processing", isPro = false)
-                            PlanPointRow("Standard PIN Lock", isPro = false)
-                            PlanPointRow("Manual File Clean", isPro = false)
+                            PlanPointRow("Unlimited tool usage", isPro = false)
+                            PlanPointRow("Ad supported tools", isPro = false)
+                            PlanPointRow("Classic theme only", isPro = false)
+                            PlanPointRow("Standard processing", isPro = false)
                         }
 
                         Spacer(modifier = Modifier.width(8.dp))
@@ -236,12 +234,10 @@ fun PremiumScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            PlanPointRow("All 11 Pro Tools", isPro = true, accent = goldAccent)
-                            PlanPointRow("100% Ad-Free App", isPro = true, accent = goldAccent)
-                            PlanPointRow("All 20+ Premium Themes", isPro = true, accent = goldAccent)
-                            PlanPointRow("High-Speed Processing", isPro = true, accent = goldAccent)
-                            PlanPointRow("Fingerprint & Biometrics", isPro = true, accent = goldAccent)
-                            PlanPointRow("Smart 1-Tap Storage Clean", isPro = true, accent = goldAccent)
+                            PlanPointRow("Unlimited tools usage", isPro = true, accent = goldAccent)
+                            PlanPointRow("100% ad free tools", isPro = true, accent = goldAccent)
+                            PlanPointRow("All pro themes unlocked", isPro = true, accent = goldAccent)
+                            PlanPointRow("High speed processing", isPro = true, accent = goldAccent)
                         }
                     }
                 }
@@ -425,7 +421,7 @@ private fun PlanPointRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(
-            imageVector = if (isPro) Icons.Rounded.Check else Icons.Rounded.Close,
+            imageVector = Icons.Rounded.Check,
             contentDescription = null,
             tint = if (isPro) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
             modifier = Modifier.size(16.dp)
