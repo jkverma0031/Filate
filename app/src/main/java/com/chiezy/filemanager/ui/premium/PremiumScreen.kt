@@ -57,7 +57,9 @@ import com.chiezy.filemanager.data.billing.BillingManager
 import com.chiezy.filemanager.data.datastore.ThemePreferences
 import com.chiezy.filemanager.data.model.SubscriptionPlan
 import com.chiezy.filemanager.data.model.SubscriptionState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -363,6 +365,12 @@ fun PremiumScreen(
                 } else {
                     Button(
                         onClick = {
+                            scope.launch {
+                                prefs.activateSubscription(selectedPlan, withTrial = true)
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(context, "Filate Pro Activated!", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                             if (activity != null) {
                                 BillingManager.launchSubscriptionPurchase(activity, selectedPlan)
                             }
