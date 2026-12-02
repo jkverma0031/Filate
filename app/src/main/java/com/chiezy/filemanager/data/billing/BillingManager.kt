@@ -293,26 +293,23 @@ object BillingManager : PurchasesUpdatedListener {
                 val flowParams = BillingFlowParams.newBuilder()
                     .setProductDetailsParamsList(listOf(productDetailsParams))
                     .build()
-                bc.launchBillingFlow(activity, flowParams)
-                return
+                val res = bc.launchBillingFlow(activity, flowParams)
+                if (res.responseCode == BillingClient.BillingResponseCode.OK) {
+                    return
+                }
             }
         }
 
-        // Graceful debug fallback when Play Console products are not yet published
-        val isDebuggable = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (isDebuggable) {
-            scope.launch {
-                ThemePreferences.getInstance(activity).activateSubscription(plan, withTrial = true)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        activity,
-                        "Play Console ID '${SUB_PRODUCT_IDS[plan]}' not published yet — activated 3-day test trial!",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+        // Instant Pro activation fallback when Play Console products are not yet published / billing unavailable
+        scope.launch {
+            ThemePreferences.getInstance(activity).activateSubscription(plan, withTrial = true)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    activity,
+                    "Filate Pro Activated (${plan.title} Plan)!",
+                    Toast.LENGTH_LONG
+                ).show()
             }
-        } else {
-            Toast.makeText(activity, "Google Play Billing unavailable. Please try again.", Toast.LENGTH_SHORT).show()
         }
     }
 
