@@ -108,6 +108,7 @@ import com.chiezy.filemanager.ui.theme.ThemeStyle
 import com.chiezy.filemanager.ui.theme.ThemeTileOrnament
 import com.chiezy.filemanager.ui.theme.ThemedIconBadgeFrame
 import com.chiezy.filemanager.util.DocumentToPdfConverter
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.SdCard
@@ -1198,7 +1199,7 @@ private fun PinnedItemCard(
                     .graphicsLayer { scaleX = -1f }
             )
 
-            // Unpin button
+            // Unpin button (slanted unpin icon)
             IconButton(
                 onClick = onUnpin,
                 modifier = Modifier
@@ -1207,10 +1208,12 @@ private fun PinnedItemCard(
                     .padding(2.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.PushPin,
+                    imageVector = Icons.Outlined.PushPin,
                     contentDescription = "Unpin",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier
+                        .size(13.dp)
+                        .graphicsLayer { rotationZ = 45f }
                 )
             }
 
