@@ -2,6 +2,7 @@ package com.chiezy.filemanager.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,22 +21,32 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Article
+import androidx.compose.material.icons.automirrored.rounded.BrandingWatermark
+import androidx.compose.material.icons.automirrored.rounded.MergeType
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
@@ -53,12 +64,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.chiezy.filemanager.data.model.AccentColor
@@ -90,6 +104,7 @@ private val PREVIEW_CATEGORIES = listOf(
 
 /**
  * Full-screen non-interactive Home Screen preview for a [DesignerTheme].
+ * Mirrors the exact current Home Screen layout and section order.
  */
 @Composable
 fun ThemePreviewDialog(
@@ -184,9 +199,9 @@ fun ThemePreviewDialog(
                                 .weight(1f)
                                 .verticalScroll(rememberScrollState())
                                 .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp)
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            // Mock Home Top Bar
+                            // 1. Mock Home Top Bar
                             Surface(
                                 shape = themeStyle.tileShape,
                                 color = MaterialTheme.colorScheme.surface,
@@ -206,7 +221,7 @@ fun ThemePreviewDialog(
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                                         Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                                         Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = Color(0xFFD4AF37), modifier = Modifier.size(20.dp))
@@ -215,7 +230,7 @@ fun ThemePreviewDialog(
                                 }
                             }
 
-                            // Storage Card (non-interactive)
+                            // 2. Storage & Cleaner Card (Top Summary)
                             StorageAndCleanerCard(
                                 storageInfo = StorageInfo(
                                     totalBytes = 128L * 1024 * 1024 * 1024,
@@ -226,8 +241,8 @@ fun ThemePreviewDialog(
                                 onCleanClick = {}
                             )
 
-                            // Categories Grid (non-interactive)
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // 3. Section 1: Categories Grid (3x2)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
                                     text = "Categories",
                                     style = MaterialTheme.typography.titleMedium,
@@ -257,8 +272,60 @@ fun ThemePreviewDialog(
                                 }
                             }
 
-                            // Storage Section (non-interactive)
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // 4. Section 2: Tools (4x2 Quick Tools Grid)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Tools",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                // Row 1
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(
+                                        Triple("Img to PDF", Icons.Rounded.PictureAsPdf, Color(0xFFE53935)),
+                                        Triple("Scan PDF", Icons.Rounded.DocumentScanner, Color(0xFF1E88E5)),
+                                        Triple("Img Editor", Icons.Rounded.EditNote, Color(0xFF8E24AA)),
+                                        Triple("QR Scanner", Icons.Rounded.QrCodeScanner, Color(0xFFFB8C00))
+                                    ).forEachIndexed { idx, (title, icon, fallback) ->
+                                        val tint = themeStyle.tileColors.getOrElse(idx) { fallback }
+                                        PreviewCompactToolTile(
+                                            title = title,
+                                            icon = icon,
+                                            tint = tint,
+                                            themeStyle = themeStyle,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                                // Row 2
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(
+                                        Triple("PDF Editor", Icons.Rounded.EditNote, Color(0xFFEC4899)),
+                                        Triple("Merge PDF", Icons.AutoMirrored.Rounded.MergeType, Color(0xFFD81B60)),
+                                        Triple("Compress", Icons.Rounded.PhotoSizeSelectLarge, Color(0xFF43A047)),
+                                        Triple("Video to MP3", Icons.Rounded.Headphones, Color(0xFFD81B60))
+                                    ).forEachIndexed { idx, (title, icon, fallback) ->
+                                        val tint = themeStyle.tileColors.getOrElse(idx + 4) { fallback }
+                                        PreviewCompactToolTile(
+                                            title = title,
+                                            icon = icon,
+                                            tint = tint,
+                                            themeStyle = themeStyle,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 5. Section 3: Storage (2x2 Grid)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
                                     text = "Storage",
                                     style = MaterialTheme.typography.titleMedium,
@@ -309,34 +376,55 @@ fun ThemePreviewDialog(
                                 }
                             }
 
-                            // PDF Tools 4x1 (non-interactive)
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // 6. Section 4: Quick Access (2x2 Grid)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = "PDF Tools",
+                                    text = "Quick Access",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    val pdfTools = listOf(
-                                        Triple("Img to PDF", Icons.Rounded.PictureAsPdf, Color(0xFFE53935)),
-                                        Triple("Scan PDF", Icons.Rounded.DocumentScanner, Color(0xFF1E88E5)),
-                                        Triple("Word to PDF", Icons.Rounded.Description, Color(0xFF2B579A)),
-                                        Triple("DOCX to PDF", Icons.Rounded.Description, Color(0xFF00897B))
+                                    PreviewQuickAccessTile(
+                                        icon = Icons.Default.AccessTime,
+                                        tint = themeStyle.tileColors.getOrElse(0) { MaterialTheme.colorScheme.primary },
+                                        title = "Recent Files",
+                                        subtitle = "View recent activity",
+                                        themeStyle = themeStyle,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    pdfTools.forEachIndexed { idx, (label, icon, fallback) ->
-                                        val tint = themeStyle.tileColors.getOrElse(idx) { fallback }
-                                        PreviewPdfTile(
-                                            title = label,
-                                            icon = icon,
-                                            tint = tint,
-                                            themeStyle = themeStyle,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
+                                    PreviewQuickAccessTile(
+                                        icon = Icons.Default.Delete,
+                                        tint = themeStyle.tileColors.getOrElse(1) { MaterialTheme.colorScheme.error },
+                                        title = "Trash",
+                                        subtitle = "Restore or empty",
+                                        themeStyle = themeStyle,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    PreviewQuickAccessTile(
+                                        icon = Icons.Rounded.SwapHoriz,
+                                        tint = themeStyle.tileColors.getOrElse(2) { Color(0xFF00897B) },
+                                        title = "Share Files",
+                                        subtitle = "Filate P2P share",
+                                        themeStyle = themeStyle,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    PreviewQuickAccessTile(
+                                        icon = Icons.Rounded.PieChart,
+                                        tint = themeStyle.tileColors.getOrElse(3) { Color(0xFF8E24AA) },
+                                        title = "Storage Analysis",
+                                        subtitle = "Folders & files",
+                                        themeStyle = themeStyle,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
                         }
@@ -550,44 +638,119 @@ private fun PreviewStorageTile(
 }
 
 @Composable
-private fun PreviewPdfTile(
+private fun PreviewCompactToolTile(
     title: String,
     icon: ImageVector,
     tint: Color,
     themeStyle: ThemeStyle,
     modifier: Modifier = Modifier
 ) {
+    val isProTheme = themeStyle.designerTheme != DesignerTheme.CLASSIC
     Surface(
         modifier = modifier,
         shape = themeStyle.tileShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(themeStyle.cardBorderWidth, themeStyle.bevelBorderBrush(tint))
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            ThemeTileOrnament(
+                ornament = themeStyle.ornamentType,
+                tint = tint,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 3.dp, top = 3.dp)
+                    .size(24.dp)
+                    .graphicsLayer { scaleX = -1f }
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(themeStyle.iconContainerShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    tint.copy(alpha = if (isProTheme) 0.28f else 0.15f),
+                                    tint.copy(alpha = 0.09f)
+                                )
+                            ),
+                            themeStyle.iconContainerShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    fontSize = 10.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewQuickAccessTile(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String,
+    themeStyle: ThemeStyle,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = themeStyle.tileShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(themeStyle.cardBorderWidth, themeStyle.cardBorderColor)
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(36.dp)
                     .clip(themeStyle.iconContainerShape)
                     .background(tint.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 12.sp
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 10.sp
+                )
+            }
         }
     }
 }

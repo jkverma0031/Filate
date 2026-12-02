@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
@@ -117,7 +117,7 @@ fun DesignerThemeCard(
                         )
                         .clickable(onClick = onPreview)
                 ) {
-                    // Centered 9:16 miniature Filate phone preview showing 100% of vertical art uncropped
+                    // Centered 9:16 miniature Filate phone preview showing 100% of Home Screen layout
                     val phoneShape = RoundedCornerShape(13.dp)
                     Surface(
                         shape = phoneShape,
@@ -141,61 +141,77 @@ fun DesignerThemeCard(
                         Box(modifier = Modifier.fillMaxWidth()) {
                             ThemeBackdrop(theme = theme, isDark = true, isThumbnail = true)
 
-                            // Miniature Filate glass workspace card floating in middle of mini screen
-                            val miniRadius = (theme.cardCornerRadius * 0.45f).coerceIn(5.dp, 10.dp)
-                            Surface(
-                                shape = RoundedCornerShape(miniRadius),
-                                color = theme.previewSurface.copy(alpha = 0.84f),
-                                border = BorderStroke(
-                                    width = 0.7.dp,
-                                    color = theme.previewPrimary.copy(alpha = 0.55f)
-                                ),
+                            // Miniature Filate Home Screen mockup cards
+                            Column(
                                 modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp)
+                                    .fillMaxSize()
+                                    .padding(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                // 1. Mini Top Bar
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(theme.previewSurface.copy(alpha = 0.9f))
+                                )
+
+                                // 2. Mini Storage Card
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = theme.previewSurface.copy(alpha = 0.85f),
+                                    modifier = Modifier.fillMaxWidth().height(26.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(theme.previewPrimary.copy(alpha = 0.24f)),
-                                        contentAlignment = Alignment.Center
+                                    Row(
+                                        modifier = Modifier.padding(3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Folder,
-                                            contentDescription = null,
-                                            tint = theme.previewPrimary,
-                                            modifier = Modifier.size(10.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(theme.previewPrimary)
                                         )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Box(modifier = Modifier.width(30.dp).height(2.5.dp).clip(CircleShape).background(theme.previewOnSurface))
+                                            Box(modifier = Modifier.width(20.dp).height(2.dp).clip(CircleShape).background(theme.previewPrimary))
+                                        }
                                     }
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.75f)
-                                                .height(3.dp)
-                                                .clip(CircleShape)
-                                                .background(theme.previewOnSurface.copy(alpha = 0.82f))
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(2.5.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    Brush.horizontalGradient(
-                                                        listOf(theme.previewPrimary, theme.previewSecondary)
-                                                    )
+                                }
+
+                                // 3. Mini Categories Grid (3x2)
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    repeat(2) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            repeat(3) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(16.dp)
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(theme.previewSurface.copy(alpha = 0.8f))
                                                 )
-                                        )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 4. Mini Tools Grid (4x2)
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    repeat(2) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            repeat(4) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(14.dp)
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(theme.previewPrimary.copy(alpha = 0.25f))
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
