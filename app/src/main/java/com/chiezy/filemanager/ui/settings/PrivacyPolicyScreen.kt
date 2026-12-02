@@ -155,7 +155,7 @@ fun PrivacyPolicyScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Version 2.1.0 (Build 4) · Last Updated: 2025",
+                                text = "Version 2.1.1 (Build 5) · Last Updated: 2025",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
