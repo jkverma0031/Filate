@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Schedule
@@ -80,7 +81,7 @@ fun AppBottomNavigationBar(
     onNavigateTools: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        shape = RectangleShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 6.dp,
         modifier = Modifier.fillMaxWidth()
@@ -93,27 +94,27 @@ fun AppBottomNavigationBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(62.dp)
-                    .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+                    .height(54.dp)
+                    .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 NavigationBarItem(
                     selected = activeTab == "recents",
                     onClick = onNavigateRecents,
-                    icon = { Icon(if (activeTab == "recents") Icons.Rounded.Schedule else Icons.Outlined.Schedule, contentDescription = "Recents", modifier = Modifier.size(20.dp)) },
+                    icon = { Icon(if (activeTab == "recents") Icons.Rounded.Schedule else Icons.Outlined.Schedule, contentDescription = "Recents", modifier = Modifier.size(19.dp)) },
                     label = { Text("Recents", fontSize = 11.sp, fontWeight = if (activeTab == "recents") FontWeight.Bold else FontWeight.Medium) }
                 )
                 NavigationBarItem(
                     selected = activeTab == "tools",
                     onClick = onNavigateTools,
-                    icon = { Icon(if (activeTab == "tools") Icons.Rounded.GridView else Icons.Outlined.GridView, contentDescription = "Tools", modifier = Modifier.size(20.dp)) },
+                    icon = { Icon(if (activeTab == "tools") Icons.Rounded.GridView else Icons.Outlined.GridView, contentDescription = "Tools", modifier = Modifier.size(19.dp)) },
                     label = { Text("Tools", fontSize = 11.sp, fontWeight = if (activeTab == "tools") FontWeight.Bold else FontWeight.Medium) }
                 )
                 NavigationBarItem(
                     selected = activeTab == "share",
                     onClick = onNavigateShare,
-                    icon = { Icon(if (activeTab == "share") Icons.Rounded.SwapHoriz else Icons.Outlined.SwapHoriz, contentDescription = "Share", modifier = Modifier.size(20.dp)) },
+                    icon = { Icon(if (activeTab == "share") Icons.Rounded.SwapHoriz else Icons.Outlined.SwapHoriz, contentDescription = "Share", modifier = Modifier.size(19.dp)) },
                     label = { Text("Share", fontSize = 11.sp, fontWeight = if (activeTab == "share") FontWeight.Bold else FontWeight.Medium) }
                 )
             }

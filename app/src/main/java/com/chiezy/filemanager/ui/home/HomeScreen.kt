@@ -559,7 +559,7 @@ fun HomeScreen(
 
                 // ── Pinned Items Row (if present) ──
                 if (pinnedItems.isNotEmpty()) {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -593,7 +593,6 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
                         PinnedRow(
                             items = pinnedItems,
                             onItemClick = { item ->
