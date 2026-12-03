@@ -39,11 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.chiezy.filemanager.data.model.AccentColor
 import com.chiezy.filemanager.data.model.DesignerTheme
 import com.chiezy.filemanager.ui.theme.ThemeBackdrop
-import com.chiezy.filemanager.ui.theme.craftBadge
 
 enum class ThemeOwnershipStatus(val label: String) {
     OWNED_PERMANENTLY("Owned"),
@@ -218,46 +216,51 @@ fun DesignerThemeCard(
                         }
                     }
 
-                    // Top-left Craft Edition badge
+                    // Premium Crown / Status badge in top-right
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = theme.previewBackground.copy(alpha = 0.84f),
-                        border = BorderStroke(0.6.dp, theme.previewPrimary.copy(alpha = 0.50f)),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                    ) {
-                        Text(
-                            text = theme.craftBadge(),
-                            fontSize = 8.5.sp,
-                            letterSpacing = 0.4.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = theme.previewOnSurface.copy(alpha = 0.94f),
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                        )
-                    }
-
-                    // High-contrast ownership badge in top-right
-                    val (badgeText, badgeBg, badgeFg) = when (ownership) {
-                        ThemeOwnershipStatus.OWNED_PERMANENTLY -> Triple("OWNED", Color(0xFF10B981), Color(0xFF042217))
-                        ThemeOwnershipStatus.AVAILABLE_WITH_PRO -> Triple("PRO", Color(0xFFF3C64F), Color(0xFF1E1400))
-                        ThemeOwnershipStatus.LOCKED -> Triple("₹${theme.priceInr}", Color(0xFFE6B422), Color(0xFF1A1100))
-                        ThemeOwnershipStatus.FREE -> Triple("FREE", theme.previewPrimary, Color.Black)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = badgeBg,
+                        shape = CircleShape,
+                        color = when (ownership) {
+                            ThemeOwnershipStatus.OWNED_PERMANENTLY -> Color(0xFF10B981)
+                            ThemeOwnershipStatus.FREE -> theme.previewPrimary
+                            else -> Color(0xFFF3C64F)
+                        },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(6.dp)
                     ) {
-                        Text(
-                            text = badgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = badgeFg,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                        when (ownership) {
+                            ThemeOwnershipStatus.OWNED_PERMANENTLY -> {
+                                Text(
+                                    text = "OWNED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF042217),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            ThemeOwnershipStatus.FREE -> {
+                                Text(
+                                    text = "FREE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.Black,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            else -> {
+                                Box(
+                                    modifier = Modifier.size(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WorkspacePremium,
+                                        contentDescription = "Pro Theme",
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

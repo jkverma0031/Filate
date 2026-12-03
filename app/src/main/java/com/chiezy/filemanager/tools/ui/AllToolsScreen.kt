@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Transform
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -444,9 +445,17 @@ private fun ToolGridCard(
                         Surface(
                             shape = CircleShape,
                             color = Color(0xFFD4AF37).copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, Color(0xFFD4AF37).copy(alpha = 0.8f))
+                            border = BorderStroke(1.dp, Color(0xFFD4AF37).copy(alpha = 0.8f)),
+                            modifier = Modifier.size(24.dp)
                         ) {
-                            Text(priceText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37), modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), fontSize = 9.5.sp)
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WorkspacePremium,
+                                    contentDescription = "Pro Tool",
+                                    tint = Color(0xFFD4AF37),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -587,15 +596,17 @@ private fun ToolDirectoryCard(
                     Surface(
                         shape = CircleShape,
                         color = Color(0xFFD4AF37).copy(alpha = 0.22f),
-                        border = BorderStroke(1.dp, Color(0xFFD4AF37).copy(alpha = 0.8f))
+                        border = BorderStroke(1.dp, Color(0xFFD4AF37).copy(alpha = 0.8f)),
+                        modifier = Modifier.size(28.dp)
                     ) {
-                        Text(
-                            text = priceText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFD4AF37),
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.WorkspacePremium,
+                                contentDescription = "Pro Tool",
+                                tint = Color(0xFFD4AF37),
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
                 }
             }
