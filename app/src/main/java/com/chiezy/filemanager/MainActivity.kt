@@ -105,10 +105,12 @@ class MainActivity : FragmentActivity() {
                                     val ext = resolvedFile.extension.lowercase()
                                     when {
                                         ext == "pdf" -> navController.navigate(com.chiezy.filemanager.ui.navigation.PdfViewerRoute(path))
+                                        ext == "apk" -> com.chiezy.filemanager.util.FileUtils.installApk(applicationContext, resolvedFile)
                                         com.chiezy.filemanager.util.FileUtils.isImage(resolvedFile) -> navController.navigate(com.chiezy.filemanager.ui.navigation.ImageViewerRoute(resolvedFile.parent ?: "", 0))
                                         com.chiezy.filemanager.util.FileUtils.isVideo(resolvedFile) -> navController.navigate(com.chiezy.filemanager.ui.navigation.VideoPlayerRoute(path))
                                         com.chiezy.filemanager.util.FileUtils.isAudio(resolvedFile) -> navController.navigate(com.chiezy.filemanager.ui.navigation.AudioPlayerRoute(resolvedFile.parent ?: "", 0))
-                                        else -> navController.navigate(com.chiezy.filemanager.ui.navigation.DocumentViewerRoute(path))
+                                        com.chiezy.filemanager.util.FileUtils.isInAppDocument(resolvedFile) -> navController.navigate(com.chiezy.filemanager.ui.navigation.DocumentViewerRoute(path))
+                                        else -> android.widget.Toast.makeText(applicationContext, "Unsupported file format", android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }

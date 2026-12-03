@@ -169,7 +169,13 @@ fun BrowserScreen(
         }
     }
 
+    var hasInitialized by androidx.compose.runtime.saveable.rememberSaveable(initialPath, isZip, categoryName) {
+        mutableStateOf(false)
+    }
+
     LaunchedEffect(initialPath, isZip, categoryName) {
+        if (hasInitialized) return@LaunchedEffect
+        hasInitialized = true
         viewModel.setRootBoundary(initialPath)
         if (!categoryName.isNullOrEmpty()) {
             try {

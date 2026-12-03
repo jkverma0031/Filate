@@ -150,16 +150,22 @@ fun FileItemGrid(
 
                     // Video Duration Badge on Bottom Right Corner
                     if (item.category == FileCategory.VIDEOS) {
-                        val videoDurationText by produceState(initialValue = "...", key1 = item.path) {
-                            value = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val retriever = android.media.MediaMetadataRetriever()
-                                    retriever.setDataSource(item.path)
-                                    val time = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                                    retriever.release()
-                                    if (time > 0) FormatUtils.formatDuration(time) else "00:00"
-                                }.getOrDefault("00:00")
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val videoDurationText by produceState(
+                            initialValue = videoDurationCache[item.path] ?: "...",
+                            key1 = item.path
+                        ) {
+                            videoDurationCache[item.path]?.let {
+                                value = it
+                                return@produceState
                             }
+                            val resolved = withContext(videoDurationDispatcher) {
+                                resolveVideoDuration(context, item.path)
+                            }
+                            if (resolved != "00:00") {
+                                videoDurationCache[item.path] = resolved
+                            }
+                            value = resolved
                         }
 
                         Surface(
@@ -263,4 +269,176 @@ fun FileItemGrid(
             }
         }
     }
+}
+
+
+private val videoDurationCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private val videoDurationDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+private fun parseMp4DurationMs(file: java.io.File): Long {
+    if (!file.exists() || !file.canRead() || file.length() < 32L) return 0L
+    return runCatching {
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            val fileLen = raf.length()
+            var pos = 0L
+            while (pos + 8L <= fileLen) {
+                raf.seek(pos)
+                val size32 = raf.readInt().toLong() and 0xFFFFFFFFL
+                val typeBytes = ByteArray(4)
+                raf.readFully(typeBytes)
+                val type = String(typeBytes, Charsets.US_ASCII)
+                val headerSize: Long
+                val boxSize: Long
+                if (size32 == 1L && pos + 16L <= fileLen) {
+                    boxSize = raf.readLong()
+                    headerSize = 16L
+                } else if (size32 == 0L) {
+                    boxSize = fileLen - pos
+                    headerSize = 8L
+                } else {
+                    boxSize = size32
+                    headerSize = 8L
+                }
+                if (boxSize < headerSize) break
+                if (type == "moov") {
+                    var innerPos = pos + headerSize
+                    val moovEnd = (pos + boxSize).coerceAtMost(fileLen)
+                    while (innerPos + 8L <= moovEnd) {
+                        raf.seek(innerPos)
+                        val iSize32 = raf.readInt().toLong() and 0xFFFFFFFFL
+                        val iTypeBytes = ByteArray(4)
+                        raf.readFully(iTypeBytes)
+                        val iType = String(iTypeBytes, Charsets.US_ASCII)
+                        val iHeader: Long
+                        val iBoxSize: Long
+                        if (iSize32 == 1L && innerPos + 16L <= moovEnd) {
+                            iBoxSize = raf.readLong()
+                            iHeader = 16L
+                        } else {
+                            iBoxSize = iSize32
+                            iHeader = 8L
+                        }
+                        if (iBoxSize < iHeader) break
+                        if (iType == "mvhd") {
+                            raf.seek(innerPos + iHeader)
+                            val version = raf.readUnsignedByte()
+                            raf.skipBytes(3) // flags
+                            if (version == 0) {
+                                raf.skipBytes(8) // creation + modification
+                                val timescale = raf.readInt().toLong() and 0xFFFFFFFFL
+                                val duration = raf.readInt().toLong() and 0xFFFFFFFFL
+                                if (timescale > 0L && duration > 0L) {
+                                    return (duration * 1000L) / timescale
+                                }
+                            } else if (version == 1) {
+                                raf.skipBytes(16) // creation + modification
+                                val timescale = raf.readInt().toLong() and 0xFFFFFFFFL
+                                val duration = raf.readLong()
+                                if (timescale > 0L && duration > 0L) {
+                                    return (duration * 1000L) / timescale
+                                }
+                            }
+                            return 0L
+                        }
+                        innerPos += iBoxSize
+                    }
+                    return 0L
+                }
+                pos += boxSize
+            }
+            0L
+        }
+    }.getOrDefault(0L)
+}
+
+private fun resolveVideoDuration(context: android.content.Context, path: String): String {
+    val file = java.io.File(path)
+    val canonical = runCatching { file.canonicalPath }.getOrDefault(path)
+
+    // 1. MediaStore lookup (DATA / canonicalPath / DISPLAY_NAME + SIZE)
+    val mediaStoreMs = runCatching {
+        context.contentResolver.query(
+            android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(android.provider.MediaStore.Video.Media.DURATION),
+            "${android.provider.MediaStore.Video.Media.DATA} = ? OR ${android.provider.MediaStore.Video.Media.DATA} = ?",
+            arrayOf(path, canonical),
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+        }?.takeIf { it > 0L } ?: if (file.exists()) {
+            context.contentResolver.query(
+                android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(android.provider.MediaStore.Video.Media.DURATION),
+                "${android.provider.MediaStore.Video.Media.DISPLAY_NAME} = ? AND ${android.provider.MediaStore.Video.Media.SIZE} = ?",
+                arrayOf(file.name, file.length().toString()),
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+            } ?: 0L
+        } else 0L
+    }.getOrDefault(0L)
+
+    if (mediaStoreMs > 0L) {
+        return FormatUtils.formatDuration(mediaStoreMs)
+    }
+
+    // 1b. Direct MP4/MOV/M4V mvhd box parser (zero native mediaserver overhead for 4K files)
+    val mp4Ms = parseMp4DurationMs(file)
+    if (mp4Ms > 0L) {
+        return FormatUtils.formatDuration(mp4Ms)
+    }
+
+    // 2. MediaMetadataRetriever via ParcelFileDescriptor (reliable for large 4K files)
+    val retriever = android.media.MediaMetadataRetriever()
+    val retrieverMs = try {
+        if (path.startsWith("content://")) {
+            retriever.setDataSource(context, android.net.Uri.parse(path))
+        } else if (file.exists() && file.canRead()) {
+            android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                retriever.setDataSource(pfd.fileDescriptor)
+            }
+        } else {
+            retriever.setDataSource(path)
+        }
+        retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toLongOrNull() ?: 0L
+    } catch (_: Exception) {
+        0L
+    } finally {
+        runCatching { retriever.release() }
+    }
+
+    if (retrieverMs > 0L) {
+        return FormatUtils.formatDuration(retrieverMs)
+    }
+
+    // 3. MediaExtractor fallback via ParcelFileDescriptor
+    val extractor = android.media.MediaExtractor()
+    val extractorMs = try {
+        if (path.startsWith("content://")) {
+            extractor.setDataSource(context, android.net.Uri.parse(path), null)
+        } else if (file.exists() && file.canRead()) {
+            android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                extractor.setDataSource(pfd.fileDescriptor)
+            }
+        } else {
+            extractor.setDataSource(path)
+        }
+        var maxUs = 0L
+        for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            if (format.containsKey(android.media.MediaFormat.KEY_DURATION)) {
+                val us = format.getLong(android.media.MediaFormat.KEY_DURATION)
+                if (us > maxUs) maxUs = us
+            }
+        }
+        maxUs / 1000L
+    } catch (_: Exception) {
+        0L
+    } finally {
+        runCatching { extractor.release() }
+    }
+
+    return if (extractorMs > 0L) FormatUtils.formatDuration(extractorMs) else "00:00"
 }

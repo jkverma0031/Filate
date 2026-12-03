@@ -434,7 +434,7 @@ object DocumentToPdfConverter {
             val page = pdfDocument.startPage(pageInfo)
             val canvas = page.canvas
 
-            val cardRect = android.graphics.RectF(24f, 20f, pageW - 24f, pageH - 32f)
+            val cardRect = android.graphics.RectF(24f, 20f, pageW - 24f, pageH - 20f)
             canvas.drawRoundRect(cardRect, 12f, 12f, cardBorderPaint)
 
             var currentY = marginV + 12f
@@ -458,7 +458,6 @@ object DocumentToPdfConverter {
                 }
             }
 
-            canvas.drawText("Slide ${slideIdx + 1} of ${slides.size}", pageW / 2f, pageH - 12f, footerPaint)
             pdfDocument.finishPage(page)
         }
 

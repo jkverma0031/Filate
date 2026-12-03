@@ -1784,11 +1784,11 @@ private fun PdfToolsSection(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CompactPdfToolTile(
-                                icon = Icons.Rounded.Slideshow,
-                                iconTint = resolveTileColor(themeStyle, 0, Color(0xFFD97706)),
-                                title = "PPT to PDF",
-                                isLocked = !subscriptionState.isToolUnlocked(AppTool.PPT_TO_PDF),
-                                onClick = { onNavigateToUtilityTool(AppTool.PPT_TO_PDF.id) },
+                                icon = Icons.Rounded.Transform,
+                                iconTint = resolveTileColor(themeStyle, 0, Color(0xFF0EA5E9)),
+                                title = "Img Convert",
+                                isLocked = !subscriptionState.isToolUnlocked(AppTool.IMAGE_FORMAT_CONVERTER),
+                                onClick = { onNavigateToUtilityTool(AppTool.IMAGE_FORMAT_CONVERTER.id) },
                                 modifier = Modifier.weight(1f)
                             )
                             CompactPdfToolTile(

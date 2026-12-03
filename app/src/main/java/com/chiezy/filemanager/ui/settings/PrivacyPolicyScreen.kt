@@ -149,13 +149,13 @@ fun PrivacyPolicyScreen(
                         Spacer(modifier = Modifier.padding(start = 12.dp))
                         Column {
                             Text(
-                                text = "Filate File Manager & Utilities",
+                                text = "Filate File Manager & Tools",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Version 2.1.1 (Build 5) · Last Updated: 2025",
+                                text = "Version 2.1.1",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

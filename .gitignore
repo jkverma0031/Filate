@@ -16,6 +16,9 @@ local.properties
 *.aab
 *.dex
 *.class
+app/release/
+release/
+mapping.txt
 
 # C/C++ build outputs
 .externalNativeBuild/

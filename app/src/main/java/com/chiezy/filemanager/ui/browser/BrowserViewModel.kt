@@ -75,7 +75,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private val userOverriddenPathViewMode = mutableMapOf<String, Boolean>()
 
-    private val _uiState = MutableStateFlow(BrowserUiState())
+    private val _uiState = MutableStateFlow(
+        BrowserUiState(
+            isGridView = themePreferences.getViewMode("browser", defaultGrid = false),
+            sortOrder = themePreferences.getSortOrder("browser")
+        )
+    )
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
 
     val pinnedPaths: StateFlow<Set<String>> = themePreferences.pinnedPathsFlow
@@ -100,11 +105,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun determineViewModeForPath(path: String, items: List<FileItem>): Boolean {
-        return userOverriddenPathViewMode[path] ?: false
+        return userOverriddenPathViewMode[path]
+            ?: themePreferences.getViewMode("path_${path.hashCode()}", defaultGrid = false)
     }
 
     private fun determineViewModeForZip(key: String, entries: List<ZipEntryItem>): Boolean {
-        return userOverriddenPathViewMode[key] ?: false
+        return userOverriddenPathViewMode[key]
+            ?: themePreferences.getViewMode("path_${key.hashCode()}", defaultGrid = false)
+    }
+
+    private fun determineViewModeForCategory(cat: FileCategory, folderName: String?, defaultGrid: Boolean): Boolean {
+        val key = "category::${cat.name}::$folderName"
+        return userOverriddenPathViewMode[key]
+            ?: themePreferences.getViewMode("path_${key.hashCode()}", defaultGrid = defaultGrid)
     }
 
     fun loadDirectory(path: String) {
@@ -207,7 +220,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     category = cat,
                     categoryFolderName = null,
                     isZipMode = false,
-                    isGridView = true,
+                    isGridView = determineViewModeForCategory(FileCategory.IMAGES, null, defaultGrid = true),
                     currentPath = "",
                     files = folderItems,
                     allCategoryFiles = allFiles,
@@ -227,7 +240,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     category = cat,
                     categoryFolderName = null,
                     isZipMode = false,
-                    isGridView = cat == FileCategory.VIDEOS,
+                    isGridView = determineViewModeForCategory(cat, null, defaultGrid = (cat == FileCategory.VIDEOS)),
                     currentPath = "",
                     files = sortedDirectFiles,
                     allCategoryFiles = allFiles,
@@ -251,7 +264,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     allCategoryFiles = allFiles,
                     files = filtered,
                     categoryFolderName = currentFolder,
-                    isGridView = isMedia
+                    isGridView = determineViewModeForCategory(cat, currentFolder, defaultGrid = isMedia)
                 )
             } else {
                 loadCategory(cat)
@@ -268,7 +281,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.value = _uiState.value.copy(
             categoryFolderName = folderName,
             files = filtered,
-            isGridView = isMedia
+            isGridView = determineViewModeForCategory(cat, folderName, defaultGrid = isMedia)
         )
     }
 
@@ -296,7 +309,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             _uiState.value = _uiState.value.copy(
                 categoryFolderName = null,
                 files = folderItems,
-                isGridView = true
+                isGridView = determineViewModeForCategory(FileCategory.IMAGES, null, defaultGrid = true)
             )
             return true
         }
@@ -646,10 +659,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             else -> _uiState.value.currentPath
         }
         userOverriddenPathViewMode[key] = newMode
+        themePreferences.setViewMode("path_${key.hashCode()}", newMode)
+        themePreferences.setViewMode("browser", newMode)
         _uiState.value = _uiState.value.copy(isGridView = newMode)
     }
 
     fun updateSortOrder(order: SortOrder) {
+        themePreferences.setSortOrder("browser", order)
         _uiState.value = _uiState.value.copy(sortOrder = order)
         if (_uiState.value.category != null) {
             refreshCategory(_uiState.value.category!!, _uiState.value.categoryFolderName)

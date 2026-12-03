@@ -62,9 +62,12 @@ import com.chiezy.filemanager.ui.search.SearchScreen
 import com.chiezy.filemanager.ui.settings.SettingsScreen
 import com.chiezy.filemanager.ui.transfer.LocalTransferScreen
 import com.chiezy.filemanager.ui.trash.TrashScreen
+import com.chiezy.filemanager.ui.viewer.CodeAndTextViewerScreen
 import com.chiezy.filemanager.ui.viewer.ImageViewerScreen
 import com.chiezy.filemanager.ui.viewer.PdfViewerScreen
-import com.chiezy.filemanager.ui.viewer.UniversalDocumentViewerScreen
+import com.chiezy.filemanager.ui.viewer.PresentationViewerScreen
+import com.chiezy.filemanager.ui.viewer.SpreadsheetViewerScreen
+import com.chiezy.filemanager.ui.viewer.WordDocumentViewerScreen
 import com.chiezy.filemanager.util.FileUtils
 import java.io.File
 
@@ -135,22 +138,22 @@ fun AppNavHost(
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(190, easing = SmoothEasing),
-                initialOffset = { it / 6 }
-            ) + fadeIn(animationSpec = tween(150, easing = SmoothEasing))
+                animationSpec = tween(220, easing = SmoothEasing),
+                initialOffset = { it / 12 }
+            ) + fadeIn(animationSpec = tween(220, easing = SmoothEasing))
         },
         exitTransition = {
-            fadeOut(animationSpec = tween(140, easing = SmoothEasing))
+            fadeOut(animationSpec = tween(220, easing = SmoothEasing))
         },
         popEnterTransition = {
-            fadeIn(animationSpec = tween(150, easing = SmoothEasing))
+            fadeIn(animationSpec = tween(220, easing = SmoothEasing))
         },
         popExitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(180, easing = SmoothEasing),
-                targetOffset = { it / 6 }
-            ) + fadeOut(animationSpec = tween(140, easing = SmoothEasing))
+                animationSpec = tween(220, easing = SmoothEasing),
+                targetOffset = { it / 12 }
+            ) + fadeOut(animationSpec = tween(220, easing = SmoothEasing))
         }
     ) {
         composable<PermissionGateRoute> {
@@ -248,9 +251,9 @@ fun AppNavHost(
                 bottomBar = {
                     AppBottomNavigationBar(
                         activeTab = "home",
-                        onNavigateRecents = { navController.navigate(RecentFilesRoute) { launchSingleTop = true } },
-                        onNavigateShare = { navController.navigate(LocalTransferRoute()) { launchSingleTop = true } },
-                        onNavigateTools = { navController.navigate(AllToolsRoute) { launchSingleTop = true } }
+                        onNavigateRecents = { navController.navigateBottomTab(RecentFilesRoute) },
+                        onNavigateShare = { navController.navigateBottomTab(LocalTransferRoute()) },
+                        onNavigateTools = { navController.navigateBottomTab(AllToolsRoute) }
                     )
                 }
             )
@@ -359,8 +362,8 @@ fun AppNavHost(
                 bottomBar = {
                     AppBottomNavigationBar(
                         activeTab = "tools",
-                        onNavigateRecents = { navController.navigate(RecentFilesRoute) { launchSingleTop = true } },
-                        onNavigateShare = { navController.navigate(LocalTransferRoute()) { launchSingleTop = true } },
+                        onNavigateRecents = { navController.navigateBottomTab(RecentFilesRoute) },
+                        onNavigateShare = { navController.navigateBottomTab(LocalTransferRoute()) },
                         onNavigateTools = {}
                     )
                 }
@@ -389,10 +392,25 @@ fun AppNavHost(
 
         composable<DocumentViewerRoute> { backStackEntry ->
             val route = backStackEntry.toRoute<DocumentViewerRoute>()
-            UniversalDocumentViewerScreen(
-                filePath = route.filePath,
-                onNavigateBack = { navController.popBackStack() }
-            )
+            val ext = java.io.File(route.filePath).extension.lowercase()
+            when (ext) {
+                "ppt", "pptx", "odp" -> PresentationViewerScreen(
+                    filePath = route.filePath,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+                "doc", "docx", "odt", "rtf", "epub" -> WordDocumentViewerScreen(
+                    filePath = route.filePath,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+                "xls", "xlsx", "ods", "csv", "tsv" -> SpreadsheetViewerScreen(
+                    filePath = route.filePath,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+                else -> CodeAndTextViewerScreen(
+                    filePath = route.filePath,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
         }
 
         composable<DocToPdfRoute> { backStackEntry ->
@@ -640,11 +658,20 @@ fun AppNavHost(
                     AppBottomNavigationBar(
                         activeTab = "recents",
                         onNavigateRecents = {},
-                        onNavigateShare = { navController.navigate(LocalTransferRoute()) { launchSingleTop = true } },
-                        onNavigateTools = { navController.navigate(AllToolsRoute) { launchSingleTop = true } }
+                        onNavigateShare = { navController.navigateBottomTab(LocalTransferRoute()) },
+                        onNavigateTools = { navController.navigateBottomTab(AllToolsRoute) }
                     )
                 }
             )
         }
+    }
+}
+
+private fun NavHostController.navigateBottomTab(route: Any) {
+    navigate(route) {
+        popUpTo(HomeRoute) {
+            inclusive = false
+        }
+        launchSingleTop = true
     }
 }

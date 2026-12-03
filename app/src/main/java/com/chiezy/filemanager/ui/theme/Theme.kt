@@ -206,18 +206,25 @@ private class BouncyOverscrollFactory(
 fun Modifier.shortListStretch(canScroll: () -> Boolean): Modifier {
     val scope = rememberCoroutineScope()
     val viewConfig = LocalViewConfiguration.current
-    val offsetY = remember { Animatable(0f) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val settleAnim = remember { Animatable(0f) }
+    var isSettling by remember { mutableStateOf(false) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
+
+    val activeOffset = if (isSettling) settleAnim.value else dragOffset
 
     return this
         .pointerInput(viewConfig) {
             val touchSlop = viewConfig.touchSlop
+            val maxStretch = 180f
+            val tension = 280f
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 if (canScroll() || DragSelectGuard.isDraggingSelection) return@awaitEachGesture
 
                 var totalDx = 0f
                 var totalDy = 0f
+                var rawAccumulatedY = 0f
                 var isStretching = false
 
                 while (true) {
@@ -227,7 +234,8 @@ fun Modifier.shortListStretch(canScroll: () -> Boolean): Modifier {
 
                     if (canScroll() || DragSelectGuard.isDraggingSelection) {
                         if (isStretching) {
-                            scope.launch { offsetY.snapTo(0f) }
+                            dragOffset = 0f
+                            isSettling = false
                         }
                         isStretching = false
                         break
@@ -240,40 +248,52 @@ fun Modifier.shortListStretch(canScroll: () -> Boolean): Modifier {
                         if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx) * 1.15f) {
                             isStretching = true
                             settleJob?.cancel()
+                            val currentVisual = if (isSettling) settleAnim.value else dragOffset
+                            isSettling = false
+                            rawAccumulatedY = currentVisual
+                            dragOffset = currentVisual
                             change.consume()
                         } else if (abs(totalDx) > touchSlop) {
                             break
                         }
                     } else {
                         change.consume()
-                        val current = offsetY.value
-                        val resistance = 0.48f / (1f + abs(current) / 300f)
-                        val target = (current + delta.y * resistance).coerceIn(-220f, 220f)
-                        scope.launch { offsetY.snapTo(target) }
+                        rawAccumulatedY += delta.y
+                        val sign = if (rawAccumulatedY >= 0f) 1f else -1f
+                        val rubberBand = maxStretch * (1f - kotlin.math.exp(-abs(rawAccumulatedY) / tension))
+                        dragOffset = sign * rubberBand
                     }
                 }
 
-                if (isStretching && abs(offsetY.value) > 0.5f) {
+                if (isStretching && abs(dragOffset) > 0.5f) {
+                    val startVal = dragOffset
                     settleJob?.cancel()
                     settleJob = scope.launch {
-                        offsetY.animateTo(
+                        settleAnim.snapTo(startVal)
+                        isSettling = true
+                        dragOffset = 0f
+                        settleAnim.animateTo(
                             targetValue = 0f,
                             animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow
+                                dampingRatio = 0.88f,
+                                stiffness = 360f,
+                                visibilityThreshold = 0.1f
                             )
                         )
+                        isSettling = false
                     }
+                } else if (isStretching) {
+                    dragOffset = 0f
                 }
             }
         }
         .graphicsLayer {
-            val dy = offsetY.value
-            if (abs(dy) >= 0.25f) {
+            val dy = activeOffset
+            if (dy != 0f) {
                 val h = size.height.coerceAtLeast(1f)
-                scaleY = (1f + (abs(dy) / h) * 0.38f).coerceAtMost(1.10f)
+                scaleY = (1f + (abs(dy) / h) * 0.22f).coerceAtMost(1.06f)
                 transformOrigin = TransformOrigin(0.5f, if (dy >= 0f) 0f else 1f)
-                translationY = dy * 0.35f
+                translationY = dy * 0.45f
             }
         }
 }

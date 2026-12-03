@@ -245,6 +245,29 @@ class ThemePreferences private constructor(private val context: Context) {
         return currentCount % 3 == 0
     }
 
+    fun getViewMode(scopeKey: String, defaultGrid: Boolean = false): Boolean =
+        sharedPrefs.getBoolean("view_grid_$scopeKey", defaultGrid)
+
+    fun setViewMode(scopeKey: String, isGrid: Boolean) {
+        sharedPrefs.edit().putBoolean("view_grid_$scopeKey", isGrid).apply()
+    }
+
+    fun getSortOrder(scopeKey: String): com.chiezy.filemanager.data.model.SortOrder {
+        val typeName = sharedPrefs.getString("sort_type_$scopeKey", null)
+        val type = typeName?.let {
+            runCatching { com.chiezy.filemanager.data.model.SortType.valueOf(it) }.getOrNull()
+        } ?: com.chiezy.filemanager.data.model.SortType.NAME
+        val asc = sharedPrefs.getBoolean("sort_asc_$scopeKey", true)
+        return com.chiezy.filemanager.data.model.SortOrder(type = type, ascending = asc)
+    }
+
+    fun setSortOrder(scopeKey: String, order: com.chiezy.filemanager.data.model.SortOrder) {
+        sharedPrefs.edit()
+            .putString("sort_type_$scopeKey", order.type.name)
+            .putBoolean("sort_asc_$scopeKey", order.ascending)
+            .apply()
+    }
+
     /** Local/debug subscription activation with explicit duration (+ optional 3-day trial). */
     suspend fun activateSubscription(plan: SubscriptionPlan, withTrial: Boolean = true) {
         val daysMs = (plan.durationDays + if (withTrial) 3 else 0) * 24L * 60L * 60L * 1000L

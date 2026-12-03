@@ -1,5 +1,7 @@
 package com.chiezy.filemanager.ui.player
 
+import androidx.compose.ui.graphics.graphicsLayer
+
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -261,6 +263,7 @@ fun VideoPlayerScreen(
 
     // Modern Features State
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var videoZoomScale by remember { mutableFloatStateOf(1.0f) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var isHolding2x by remember { mutableStateOf(false) }
     var isMuted by remember { mutableStateOf(false) }
@@ -414,21 +417,90 @@ fun VideoPlayerScreen(
         }
     }
 
+    fun buildPipParams(playing: Boolean): PictureInPictureParams {
+        val format = exoPlayer.videoFormat
+        val w = format?.width ?: 16
+        val h = format?.height ?: 9
+        val rational = if (w > 0 && h > 0) {
+            val ratio = w.toFloat() / h.toFloat()
+            when {
+                ratio > 2.38f -> Rational(238, 100)
+                ratio < 0.42f -> Rational(42, 100)
+                else -> Rational(w, h)
+            }
+        } else Rational(16, 9)
+
+        val toggleIntent = android.content.Intent("com.chiezy.filemanager.PIP_TOGGLE_PLAY").apply {
+            setPackage(context.packageName)
+        }
+        val pendingIntent = android.app.PendingIntent.getBroadcast(
+            context,
+            101,
+            toggleIntent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val iconRes = if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+        val title = if (playing) "Pause" else "Play"
+        val action = android.app.RemoteAction(
+            android.graphics.drawable.Icon.createWithResource(context, iconRes),
+            title,
+            title,
+            pendingIntent
+        )
+        return PictureInPictureParams.Builder()
+            .setAspectRatio(rational)
+            .setActions(listOf(action))
+            .build()
+    }
+
+    var isInPipMode by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
+
+    DisposableEffect(activity) {
+        val compActivity = activity as? androidx.activity.ComponentActivity
+        val pipListener = androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> { info ->
+            isInPipMode = info.isInPictureInPictureMode
+        }
+        compActivity?.addOnPictureInPictureModeChangedListener(pipListener)
+
+        val pipReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
+                if (intent?.action == "com.chiezy.filemanager.PIP_TOGGLE_PLAY") {
+                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                }
+            }
+        }
+        val filter = android.content.IntentFilter("com.chiezy.filemanager.PIP_TOGGLE_PLAY")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(pipReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            context.registerReceiver(pipReceiver, filter)
+        }
+
+        onDispose {
+            compActivity?.removeOnPictureInPictureModeChangedListener(pipListener)
+            runCatching { context.unregisterReceiver(pipReceiver) }
+        }
+    }
+
+    LaunchedEffect(isInPipMode, isPlaying) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPipMode && activity != null) {
+            runCatching { activity.setPictureInPictureParams(buildPipParams(isPlaying)) }
+        }
+    }
+
+    LaunchedEffect(showEdgeMeter, edgeMeterPercent) {
+        if (showEdgeMeter) {
+            delay(900L)
+            showEdgeMeter = false
+        }
+    }
+
     fun enterPip() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
-            val format = exoPlayer.videoFormat
-            val w = format?.width ?: 16
-            val h = format?.height ?: 9
-            val rational = if (w > 0 && h > 0) {
-                val ratio = w.toFloat() / h.toFloat()
-                when {
-                    ratio > 2.38f -> Rational(238, 100)
-                    ratio < 0.42f -> Rational(42, 100)
-                    else -> Rational(w, h)
-                }
-            } else Rational(16, 9)
-            val params = PictureInPictureParams.Builder().setAspectRatio(rational).build()
-            activity.enterPictureInPictureMode(params)
+            showControls = false
+            showEdgeMeter = false
+            activity.enterPictureInPictureMode(buildPipParams(exoPlayer.isPlaying))
         }
     }
 
@@ -510,24 +582,9 @@ fun VideoPlayerScreen(
                             isPinching = true
                             totalZoom *= event.calculateZoom()
 
-                            if (totalZoom > 1.15f) {
-                                if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) {
-                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                    statusBannerText = "Aspect: Fill Screen"
-                                } else if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM) {
-                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
-                                    statusBannerText = "Aspect: Stretch"
-                                }
-                                totalZoom = 1.0f
-                            } else if (totalZoom < 0.85f) {
-                                if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FILL) {
-                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                    statusBannerText = "Aspect: Fill Screen"
-                                } else if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM) {
-                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                    statusBannerText = "Aspect: Original Fit"
-                                }
-                                totalZoom = 1.0f
+                            if (totalZoom != 1f) {
+                                videoZoomScale = (videoZoomScale * totalZoom).coerceIn(1.0f, 3.0f)
+                                statusBannerText = "Zoom: ${(videoZoomScale * 100).toInt()}%"
                             }
                             event.changes.forEach { it.consume() }
                         } else if (activePointers.size == 1 && !isPinching && !isHolding2x) {
@@ -613,6 +670,9 @@ fun VideoPlayerScreen(
                         isScrubbing = false
                         scrubDeltaLabel = null
                     }
+                    if (gestureDragMode == GestureDragMode.BRIGHTNESS || gestureDragMode == GestureDragMode.VOLUME) {
+                        showEdgeMeter = false
+                    }
                     gestureDragMode = GestureDragMode.NONE
                 }
             }
@@ -630,7 +690,12 @@ fun VideoPlayerScreen(
                 if (view.player != exoPlayer) view.player = exoPlayer
                 view.resizeMode = resizeMode
             },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = videoZoomScale
+                    scaleY = videoZoomScale
+                }
         )
 
         // ── Hold-for-2x Speed Floating Pill ──
@@ -687,7 +752,7 @@ fun VideoPlayerScreen(
 
         // ── Modern Vertical Edge Meter (Brightness / Volume) ──
         AnimatedVisibility(
-            visible = showEdgeMeter,
+            visible = showEdgeMeter && !isInPipMode,
             enter = fadeIn() + scaleIn(initialScale = 0.9f),
             exit = fadeOut() + scaleOut(targetScale = 0.9f),
             modifier = Modifier
@@ -886,7 +951,7 @@ fun VideoPlayerScreen(
 
         // ── Top Cinematic Bar ──
         AnimatedVisibility(
-            visible = showControls && !isControlsLocked && !isHolding2x,
+            visible = showControls && !isInPipMode && !isControlsLocked && !isHolding2x,
             enter = fadeIn() + slideInVertically { -it / 2 },
             exit = fadeOut() + slideOutVertically { -it / 2 },
             modifier = Modifier.align(Alignment.TopCenter)
@@ -970,7 +1035,7 @@ fun VideoPlayerScreen(
 
         // ── Minimalist Center Transport Cluster ──
         AnimatedVisibility(
-            visible = showControls && !isControlsLocked && !isScrubbing && !isHolding2x,
+            visible = showControls && !isInPipMode && !isControlsLocked && !isScrubbing && !isHolding2x,
             enter = fadeIn() + scaleIn(initialScale = 0.92f),
             exit = fadeOut() + scaleOut(targetScale = 0.92f),
             modifier = Modifier.align(Alignment.Center)
@@ -1007,7 +1072,12 @@ fun VideoPlayerScreen(
                                 exoPlayer.play()
                             }
                         },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = videoZoomScale
+                    scaleY = videoZoomScale
+                }
                     ) {
                         Icon(
                             imageVector = when {
@@ -1035,7 +1105,7 @@ fun VideoPlayerScreen(
 
         // ── Bottom Cinema Dock ──
         AnimatedVisibility(
-            visible = showControls && !isControlsLocked && !isHolding2x,
+            visible = showControls && !isInPipMode && !isControlsLocked && !isHolding2x,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier.align(Alignment.BottomCenter)

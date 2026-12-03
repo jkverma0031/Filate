@@ -154,7 +154,8 @@ object FileUtils {
                 }
             }
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            @Suppress("DEPRECATION")
+            val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

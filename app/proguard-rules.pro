@@ -35,6 +35,15 @@
 -keep class net.lingala.zip4j.** { *; }
 -keep class androidx.security.crypto.** { *; }
 
+# Keep Room databases & generated _Impl constructors (required by WorkManager in R8 full mode)
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+-keep class androidx.work.** { *; }
+-keep class * extends androidx.startup.Initializer {
+    <init>();
+}
+
 # Strip debug/verbose logs in release builds
 -assumenosideeffects class android.util.Log {
     public static int v(...);

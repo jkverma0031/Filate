@@ -97,7 +97,13 @@ class PrivateVaultViewModel(application: Application) : AndroidViewModel(applica
     val securityConfig: StateFlow<SecurityConfig> = securityPreferences.securityConfigFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SecurityConfig())
 
-    private val _uiState = MutableStateFlow(PrivateVaultUiState())
+    private val vaultThemePrefs = com.chiezy.filemanager.data.datastore.ThemePreferences.getInstance(application)
+    private val _uiState = MutableStateFlow(
+        PrivateVaultUiState(
+            isGridView = vaultThemePrefs.getViewMode("vault", defaultGrid = false),
+            sortOrder = vaultThemePrefs.getSortOrder("vault")
+        )
+    )
     val uiState: StateFlow<PrivateVaultUiState> = _uiState.asStateFlow()
 
     val defaultQuestions = listOf(
@@ -616,6 +622,7 @@ class PrivateVaultViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun updateSortOrder(order: SortOrder) {
+        vaultThemePrefs.setSortOrder("vault", order)
         _uiState.value = _uiState.value.copy(sortOrder = order)
         val dir = if (_uiState.value.currentPath.isNotEmpty()) File(_uiState.value.currentPath) else null
         loadVaultItems(dir)
@@ -635,7 +642,9 @@ class PrivateVaultViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun toggleViewMode() {
-        _uiState.value = _uiState.value.copy(isGridView = !_uiState.value.isGridView)
+        val newMode = !_uiState.value.isGridView
+        vaultThemePrefs.setViewMode("vault", newMode)
+        _uiState.value = _uiState.value.copy(isGridView = newMode)
     }
 
     fun setSearchQuery(query: String) {

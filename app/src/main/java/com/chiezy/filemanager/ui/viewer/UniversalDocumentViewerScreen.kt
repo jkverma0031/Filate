@@ -9,6 +9,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -270,6 +276,12 @@ fun UniversalDocumentViewerScreen(
         }
 
         // ── Viewer Stage ──
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .let { if (!isSlides) it.pinchZoomable() else it }
+        ) {
         when (val content = parsed) {
             null -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -327,8 +339,7 @@ fun UniversalDocumentViewerScreen(
 
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .background(theme.surfaceBg)
                 ) {
                     SelectionContainer {
@@ -494,14 +505,14 @@ fun UniversalDocumentViewerScreen(
                 HorizontalDivider(color = theme.border)
 
                 if (activeSheet == null || activeSheet.rows.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Worksheet is empty", color = theme.subText)
                     }
                 } else {
                     val colCount = remember(activeSheet) { (activeSheet.rows.maxOfOrNull { it.size } ?: 1).coerceAtLeast(1) }
                     val cellWidth = (128 * fontScale).dp
 
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                         LazyColumn(
                             state = sheetListState,
                             modifier = Modifier
@@ -666,6 +677,7 @@ fun UniversalDocumentViewerScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .aspectRatio(16f / 10f)
+                                        .pinchZoomable()
                                 ) {
                                     Column(modifier = Modifier.fillMaxSize()) {
                                         Box(modifier = Modifier.fillMaxWidth().height(4.dp).background(theme.accent))
@@ -783,6 +795,7 @@ fun UniversalDocumentViewerScreen(
                     theme = theme
                 )
             }
+        }
         }
     }
 
@@ -1375,4 +1388,64 @@ private fun shareDocumentFile(context: Context, file: File) {
     } catch (_: Exception) {
         Toast.makeText(context, "Unable to share file", Toast.LENGTH_SHORT).show()
     }
+}
+
+
+@Composable
+private fun Modifier.pinchZoomable(
+    minScale: Float = 0.5f,
+    maxScale: Float = 3.5f
+): Modifier {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var containerSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+
+    return this
+        .onSizeChanged { containerSize = it }
+        .pointerInput(Unit) {
+            detectTapGestures(
+                onDoubleTap = {
+                    if (scale != 1f) {
+                        scale = 1f
+                        offset = androidx.compose.ui.geometry.Offset.Zero
+                    } else {
+                        scale = 2f
+                    }
+                }
+            )
+        }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                do {
+                    val event = awaitPointerEvent()
+                    val pointerCount = event.changes.count { it.pressed }
+                    if (pointerCount >= 2 || scale > 1.01f) {
+                        val zoomChange = event.calculateZoom()
+                        val panChange = event.calculatePan()
+                        val newScale = (scale * zoomChange).coerceIn(minScale, maxScale)
+                        scale = if (newScale in 0.96f..1.04f && zoomChange == 1f) 1f else newScale
+                        if (scale <= 1.0f) {
+                            offset = androidx.compose.ui.geometry.Offset.Zero
+                        } else {
+                            val maxX = (containerSize.width * (scale - 1f)) / 2f
+                            val maxY = (containerSize.height * (scale - 1f)) / 2f
+                            offset = androidx.compose.ui.geometry.Offset(
+                                x = (offset.x + panChange.x).coerceIn(-maxX, maxX),
+                                y = (offset.y + panChange.y).coerceIn(-maxY, maxY)
+                            )
+                        }
+                        if (pointerCount >= 2 || scale > 1.01f) {
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            translationX = offset.x
+            translationY = offset.y
+        }
 }

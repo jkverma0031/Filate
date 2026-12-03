@@ -1,5 +1,10 @@
 package com.chiezy.filemanager.ui.player
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.input.pointer.pointerInput
+
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import androidx.annotation.OptIn
@@ -218,8 +223,6 @@ fun VideoSettingsSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val speedOptions = remember { listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f) }
-    val sleepOptions = remember { listOf(null to "Off", 15 to "15m", 30 to "30m", 45 to "45m", 60 to "60m") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -244,67 +247,77 @@ fun VideoSettingsSheet(
                 color = Color.White
             )
 
-            // Playback Speed Strip
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Speed, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Text("Playback Speed", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f))
-                }
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(vertical = 2.dp)
-                ) {
-                    items(speedOptions) { speed ->
-                        val selected = playbackSpeed == speed
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primary else SheetCard,
-                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else SheetOutline),
-                            modifier = Modifier.clickable { onSpeedSelected(speed) }
-                        ) {
-                            Text(
-                                text = if (speed == 1.0f) "1.0x" else "${speed}x",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Sleep Timer Strip
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Bedtime, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Text("Sleep Timer", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f))
-                }
+            // Playback Speed Slider
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    sleepOptions.forEach { (mins, label) ->
-                        val selected = sleepTimerMinutes == mins
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primary else SheetCard,
-                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else SheetOutline),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { onSelectSleepTimer(mins) }
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
-                                modifier = Modifier.padding(vertical = 9.dp)
-                            )
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Speed, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Text("Playback Speed", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = SheetCard,
+                        border = BorderStroke(1.dp, SheetOutline),
+                        modifier = Modifier.clickable { onSpeedSelected(1.0f) }
+                    ) {
+                        Text(
+                            text = String.format(java.util.Locale.US, "%.2fx", playbackSpeed),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
                     }
                 }
+                ModernVideoSlider(
+                    value = playbackSpeed,
+                    valueRange = 0.25f..3.0f,
+                    onValueChange = { raw ->
+                        val snapped = (kotlin.math.round(raw * 20f) / 20f).coerceIn(0.25f, 3.0f)
+                        onSpeedSelected(snapped)
+                    }
+                )
+            }
+
+            // Sleep Timer Slider
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val currentMins = sleepTimerMinutes ?: 0
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Bedtime, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Text("Sleep Timer", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = SheetCard,
+                        border = BorderStroke(1.dp, SheetOutline),
+                        modifier = Modifier.clickable { onSelectSleepTimer(null) }
+                    ) {
+                        Text(
+                            text = if (currentMins <= 0) "Off" else "${currentMins}m",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (currentMins > 0) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                ModernVideoSlider(
+                    value = currentMins.toFloat(),
+                    valueRange = 0f..120f,
+                    onValueChange = { raw ->
+                        val mins = (kotlin.math.round(raw / 5f) * 5f).toInt().coerceIn(0, 120)
+                        onSelectSleepTimer(if (mins <= 0) null else mins)
+                    }
+                )
             }
 
             HorizontalDivider(color = SheetOutline)
@@ -782,5 +795,73 @@ private fun InfoSheetRow(label: String, value: String) {
             textAlign = TextAlign.End,
             modifier = Modifier.weight(0.64f)
         )
+    }
+}
+
+
+@Composable
+private fun ModernVideoSlider(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    val fraction = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
+    val accent = MaterialTheme.colorScheme.primary
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .pointerInput(valueRange) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val f0 = (down.position.x / w).coerceIn(0f, 1f)
+                    onValueChange(valueRange.start + f0 * (valueRange.endInclusive - valueRange.start))
+                    down.consume()
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val f = (change.position.x / w).coerceIn(0f, 1f)
+                        onValueChange(valueRange.start + f * (valueRange.endInclusive - valueRange.start))
+                        change.consume()
+                    }
+                }
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        // Track background
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.White.copy(alpha = 0.14f))
+        ) {
+            // Active fill
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceAtLeast(0.02f))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(accent)
+            )
+        }
+        // Tactile pill thumb
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction.coerceIn(0.04f, 0.96f))
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 4.dp,
+                border = BorderStroke(2.dp, accent),
+                modifier = Modifier
+                    .size(20.dp)
+                    .align(Alignment.CenterEnd)
+            ) {}
+        }
     }
 }

@@ -37,7 +37,13 @@ class RecentFilesViewModel(application: Application) : AndroidViewModel(applicat
     private val themePreferences = ThemePreferences.getInstance(application)
     private var allFiles: List<FileItem> = emptyList()
 
-    private val _uiState = MutableStateFlow(RecentFilesUiState(isLoading = true))
+    private val themePrefs = com.chiezy.filemanager.data.datastore.ThemePreferences.getInstance(application)
+    private val _uiState = MutableStateFlow(
+        RecentFilesUiState(
+            isLoading = true,
+            isGridView = themePrefs.getViewMode("recent", defaultGrid = false)
+        )
+    )
     val uiState: StateFlow<RecentFilesUiState> = _uiState.asStateFlow()
 
     init {
@@ -63,7 +69,9 @@ class RecentFilesViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun toggleViewMode() {
-        _uiState.value = _uiState.value.copy(isGridView = !_uiState.value.isGridView)
+        val newMode = !_uiState.value.isGridView
+        themePrefs.setViewMode("recent", newMode)
+        _uiState.value = _uiState.value.copy(isGridView = newMode)
     }
 
     fun toggleSelection(path: String) {

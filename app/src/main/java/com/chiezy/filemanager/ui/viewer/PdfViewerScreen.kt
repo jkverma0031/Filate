@@ -66,7 +66,9 @@ import com.chiezy.filemanager.util.OcrTextExtractor
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.ui.zIndex
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewCarousel
@@ -196,6 +198,48 @@ fun PdfViewerScreen(
     var readingTheme by remember { mutableStateOf(PdfReadingTheme.LIGHT) }
     var layoutMode by remember { mutableStateOf(PdfLayoutMode.CONTINUOUS) }
     var showChrome by remember { mutableStateOf(true) }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var activeMatchIdx by remember { mutableIntStateOf(0) }
+    val pageTextCache = remember { mutableStateMapOf<Int, String>() }
+
+    LaunchedEffect(showSearch, searchQuery, renderer, pageCount) {
+        val r = renderer ?: return@LaunchedEffect
+        if (!showSearch || searchQuery.isBlank() || pageCount <= 0) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            for (idx in 0 until pageCount) {
+                if (pageTextCache.containsKey(idx)) continue
+                val bmp = pageBitmaps[idx] ?: runCatching {
+                    synchronized(r) {
+                        val page = r.openPage(idx)
+                        try {
+                            val tw = 720
+                            val th = (tw.toFloat() * page.height / page.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+                            Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888).also { b ->
+                                android.graphics.Canvas(b).drawColor(android.graphics.Color.WHITE)
+                                page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            }
+                        } finally {
+                            page.close()
+                        }
+                    }
+                }.getOrNull()
+                if (bmp != null) {
+                    val extracted = runCatching { OcrTextExtractor.recognizeTextFromBitmap(bmp) }.getOrDefault("")
+                    withContext(Dispatchers.Main) {
+                        pageTextCache[idx] = extracted
+                    }
+                }
+            }
+        }
+    }
+
+    val matchPages = remember(pageTextCache.size, searchQuery) {
+        if (searchQuery.isBlank()) emptyList()
+        else (0 until pageCount).filter { idx ->
+            pageTextCache[idx]?.contains(searchQuery, ignoreCase = true) == true
+        }.map { it + 1 }
+    }
     var showThumbnailsSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showInfoSheet by remember { mutableStateOf(false) }
@@ -326,7 +370,7 @@ fun PdfViewerScreen(
                                 val zoomChange = event.calculateZoom()
                                 val panChange = event.calculatePan()
                                 if (event.changes.size >= 2 || zoomScale > 1.02f) {
-                                    val nextZoom = (zoomScale * zoomChange).coerceIn(1f, 3.5f)
+                                    val nextZoom = (zoomScale * zoomChange).coerceIn(0.5f, 3.5f)
                                     zoomScale = nextZoom
                                     val maxPan = ((nextZoom - 1f) * containerWidthPx) / 2f
                                     panOffsetX = if (nextZoom <= 1.02f) 0f
@@ -405,10 +449,12 @@ fun PdfViewerScreen(
 
         // ── Top Bar ──
         AnimatedVisibility(
-            visible = showChrome,
+            visible = showChrome || showSearch,
             enter = fadeIn() + slideInVertically { -it },
             exit = fadeOut() + slideOutVertically { -it },
-            modifier = Modifier.align(Alignment.TopCenter)
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(10f)
         ) {
             Column(
                 modifier = Modifier
@@ -442,6 +488,16 @@ fun PdfViewerScreen(
                             )
                         }
                     }
+                    IconButton(onClick = {
+                        showSearch = !showSearch
+                        if (!showSearch) searchQuery = ""
+                    }) {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = "Find in PDF",
+                            tint = if (showSearch) readingTheme.accent else readingTheme.text
+                        )
+                    }
                     IconButton(onClick = { showSettingsSheet = true }) {
                         Icon(Icons.Rounded.Tune, contentDescription = "View Options", tint = readingTheme.text)
                     }
@@ -450,6 +506,38 @@ fun PdfViewerScreen(
                     }
                 }
                 HorizontalDivider(color = readingTheme.border)
+                val findTheme = when (readingTheme) {
+                    PdfReadingTheme.LIGHT -> ViewerPaperTheme.LIGHT
+                    PdfReadingTheme.SEPIA -> ViewerPaperTheme.SEPIA
+                    PdfReadingTheme.DARK -> ViewerPaperTheme.DARK
+                }
+                ViewerFindBar(
+                    visible = showSearch,
+                    query = searchQuery,
+                    onQueryChange = {
+                        searchQuery = it
+                        activeMatchIdx = 0
+                    },
+                    matchCount = matchPages.size,
+                    activeMatch = activeMatchIdx,
+                    onPrevMatch = {
+                        if (matchPages.isNotEmpty()) {
+                            activeMatchIdx = (activeMatchIdx - 1 + matchPages.size) % matchPages.size
+                            jumpToPage(matchPages[activeMatchIdx])
+                        }
+                    },
+                    onNextMatch = {
+                        if (matchPages.isNotEmpty()) {
+                            activeMatchIdx = (activeMatchIdx + 1) % matchPages.size
+                            jumpToPage(matchPages[activeMatchIdx])
+                        }
+                    },
+                    onClose = {
+                        showSearch = false
+                        searchQuery = ""
+                    },
+                    theme = findTheme
+                )
             }
         }
 
@@ -799,14 +887,18 @@ private fun PdfRenderedPageCard(
         if (cachedBitmap != null || renderer == null) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             try {
-                val page = synchronized(renderer) { renderer.openPage(pageIndex) }
-                val targetW = (context.resources.displayMetrics.widthPixels * 1.35f).toInt().coerceIn(1080, 1800)
-                val targetH = (targetW.toFloat() * page.height / page.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
-                val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-                android.graphics.Canvas(bmp).drawColor(android.graphics.Color.WHITE)
-                synchronized(renderer) {
-                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    page.close()
+                val bmp = synchronized(renderer) {
+                    val page = renderer.openPage(pageIndex)
+                    try {
+                        val targetW = (context.resources.displayMetrics.widthPixels * 1.35f).toInt().coerceIn(1080, 1800)
+                        val targetH = (targetW.toFloat() * page.height / page.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+                        Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888).also { bitmap ->
+                            android.graphics.Canvas(bitmap).drawColor(android.graphics.Color.WHITE)
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        }
+                    } finally {
+                        page.close()
+                    }
                 }
                 withContext(Dispatchers.Main) { onRendered(bmp) }
             } catch (_: Exception) {
@@ -855,14 +947,18 @@ private fun PdfThumbnailTile(
         if (cachedThumb != null || renderer == null) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             try {
-                val page = synchronized(renderer) { renderer.openPage(pageIndex) }
-                val tw = 240
-                val th = (tw.toFloat() * page.height / page.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
-                val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
-                android.graphics.Canvas(bmp).drawColor(android.graphics.Color.WHITE)
-                synchronized(renderer) {
-                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    page.close()
+                val bmp = synchronized(renderer) {
+                    val page = renderer.openPage(pageIndex)
+                    try {
+                        val tw = 240
+                        val th = (tw.toFloat() * page.height / page.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+                        Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888).also { bitmap ->
+                            android.graphics.Canvas(bitmap).drawColor(android.graphics.Color.WHITE)
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        }
+                    } finally {
+                        page.close()
+                    }
                 }
                 withContext(Dispatchers.Main) { onThumbRendered(bmp) }
             } catch (_: Exception) {
