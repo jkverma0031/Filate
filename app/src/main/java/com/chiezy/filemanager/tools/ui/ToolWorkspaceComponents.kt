@@ -162,6 +162,40 @@ fun ToolWorkspaceShell(
                     }
                 },
                 actions = {
+                    if (showPermanentUnlockBanner && tool != null) {
+                        Surface(
+                            onClick = {
+                                if (activity != null) {
+                                    BillingManager.launchToolPurchase(activity, tool)
+                                } else {
+                                    onNavigateToPremium()
+                                }
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = accentColor.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LockOpen,
+                                    contentDescription = "Unlock ${tool.displayName} permanently",
+                                    tint = accentColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = priceLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor
+                                )
+                            }
+                        }
+                    }
                     IconButton(onClick = { showInfoBanner = !showInfoBanner }) {
                         Icon(
                             imageVector = if (showInfoBanner) Icons.Rounded.Info else Icons.Outlined.Info,
@@ -201,68 +235,6 @@ fun ToolWorkspaceShell(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (showPermanentUnlockBanner && tool != null) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = accentColor.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LockOpen,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Own ${tool.displayName} forever",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = ToolStudioColors.textPrimary
-                            )
-                            Text(
-                                text = if (subscriptionState.isProActive) {
-                                    "Included with Pro · Unlock permanently for $priceLabel"
-                                } else {
-                                    "One-time purchase · $priceLabel"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ToolStudioColors.textSecondary
-                            )
-                        }
-                        Button(
-                            onClick = {
-                                if (activity != null) {
-                                    BillingManager.launchToolPurchase(activity, tool)
-                                } else {
-                                    onNavigateToPremium()
-                                }
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = accentColor,
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "Unlock · $priceLabel",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-
             // Optional Info / Description Toggle Banner
             if (showInfoBanner) {
                 Surface(
