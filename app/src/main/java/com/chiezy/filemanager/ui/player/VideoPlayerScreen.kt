@@ -652,7 +652,9 @@ fun VideoPlayerScreen(
                                     GestureDragMode.SEEK -> {
                                         isScrubbing = true
                                         val dur = exoPlayer.duration.coerceAtLeast(1L)
-                                        val deltaMs = (dx * 160).toLong()
+                                        val screenW = size.width.toFloat().coerceAtLeast(1f)
+                                        val maxSwipeRangeMs = dur.coerceAtMost(90_000L).toFloat()
+                                        val deltaMs = ((dx / screenW) * maxSwipeRangeMs).toLong()
                                         val target = (dragStartPos + deltaMs).coerceIn(0L, dur)
                                         scrubPositionMs = target
                                         val diff = target - dragStartPos

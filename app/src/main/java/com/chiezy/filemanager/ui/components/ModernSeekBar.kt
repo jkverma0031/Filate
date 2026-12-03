@@ -3,8 +3,9 @@ package com.chiezy.filemanager.ui.components
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,58 +40,62 @@ fun ModernSeekBar(
     modifier: Modifier = Modifier
 ) {
     var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var widthPx by remember { mutableStateOf(1) }
 
     val trackHeight by animateDpAsState(
         targetValue = if (isDragging) 6.dp else 3.5.dp,
-        animationSpec = tween(150),
+        animationSpec = tween(80),
         label = "trackHeight"
     )
     val thumbRadius by animateDpAsState(
         targetValue = if (isDragging) 9.dp else 6.5.dp,
-        animationSpec = tween(150),
+        animationSpec = tween(80),
         label = "thumbRadius"
     )
 
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
+    val maxThumbPx = with(androidx.compose.ui.platform.LocalDensity.current) { 9.dp.toPx() }
+
     val minVal = valueRange.start
     val maxVal = valueRange.endInclusive.coerceAtLeast(minVal + 1f)
-    val fraction = ((value - minVal) / (maxVal - minVal)).coerceIn(0f, 1f)
+    val externalFraction = ((value - minVal) / (maxVal - minVal)).coerceIn(0f, 1f)
+    val visualFraction = if (isDragging) dragFraction else externalFraction
 
-    fun positionToValue(x: Float): Float {
-        val ratio = (x / widthPx.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-        return minVal + ratio * (maxVal - minVal)
+    fun positionToRatio(x: Float, totalW: Float): Float {
+        val usable = (totalW - maxThumbPx * 2f).coerceAtLeast(1f)
+        return ((x - maxThumbPx) / usable).coerceIn(0f, 1f)
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .height(44.dp)
             .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
             .pointerInput(minVal, maxVal) {
-                detectTapGestures { offset ->
-                    onValueChange(positionToValue(offset.x))
-                    onValueChangeFinished()
-                }
-            }
-            .pointerInput(minVal, maxVal) {
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        isDragging = true
-                        onValueChange(positionToValue(offset.x))
-                    },
-                    onDragEnd = {
-                        isDragging = false
-                        onValueChangeFinished()
-                    },
-                    onDragCancel = {
-                        isDragging = false
-                        onValueChangeFinished()
-                    },
-                    onHorizontalDrag = { change, _ ->
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val r0 = positionToRatio(down.position.x, w)
+                    dragFraction = r0
+                    isDragging = true
+                    currentOnValueChange(minVal + r0 * (maxVal - minVal))
+                    down.consume()
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val r = positionToRatio(change.position.x, w)
+                        dragFraction = r
+                        currentOnValueChange(minVal + r * (maxVal - minVal))
                         change.consume()
-                        onValueChange(positionToValue(change.position.x))
                     }
-                )
+
+                    isDragging = false
+                    currentOnValueChangeFinished()
+                }
             },
         contentAlignment = Alignment.Center
     ) {
@@ -100,7 +105,7 @@ fun ModernSeekBar(
             val radius = trackH / 2f
             val thumbR = thumbRadius.toPx()
             val usableWidth = (size.width - thumbR * 2f).coerceAtLeast(1f)
-            val thumbX = thumbR + fraction * usableWidth
+            val thumbX = thumbR + visualFraction * usableWidth
 
             // Inactive background track
             drawRoundRect(
