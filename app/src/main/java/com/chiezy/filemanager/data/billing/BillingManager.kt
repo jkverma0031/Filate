@@ -287,40 +287,16 @@ object BillingManager : PurchasesUpdatedListener {
     }
 
     fun launchSubscriptionPurchase(activity: Activity, plan: SubscriptionPlan) {
-        val bc = billingClient
-        val pd = _subProducts.value[plan]
-
-        if (bc != null && _isConnected.value && pd != null) {
-            val offerToken = pd.subscriptionOfferDetails?.firstOrNull()?.offerToken
-            if (offerToken != null) {
-                val productDetailsParams = BillingFlowParams.ProductDetailsParams.newBuilder()
-                    .setProductDetails(pd)
-                    .setOfferToken(offerToken)
-                    .build()
-                val flowParams = BillingFlowParams.newBuilder()
-                    .setProductDetailsParamsList(listOf(productDetailsParams))
-                    .build()
-                val res = bc.launchBillingFlow(activity, flowParams)
-                if (res.responseCode == BillingClient.BillingResponseCode.OK) {
-                    return
-                }
+        // TESTING ONLY: Grant subscription for free without Play Billing. Revert this commit for production.
+        scope.launch {
+            ThemePreferences.getInstance(activity).activateSubscription(plan, withTrial = true)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    activity,
+                    "Filate Pro Activated (${plan.title} Plan) [Testing]!",
+                    Toast.LENGTH_LONG
+                ).show()
             }
-        }
-
-        val isDebuggable = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (isDebuggable) {
-            scope.launch {
-                ThemePreferences.getInstance(activity).activateSubscription(plan, withTrial = true)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        activity,
-                        "Filate Pro Activated (${plan.title} Plan) (Debug)!",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
-        } else {
-            Toast.makeText(activity, "Google Play Billing unavailable. Please try again.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -330,67 +306,31 @@ object BillingManager : PurchasesUpdatedListener {
     }
 
     fun launchThemePurchase(activity: Activity, theme: DesignerTheme) {
-        val bc = billingClient
-        val pd = _themeProducts.value[theme]
-
-        if (bc != null && _isConnected.value && pd != null) {
-            val productDetailsParams = BillingFlowParams.ProductDetailsParams.newBuilder()
-                .setProductDetails(pd)
-                .build()
-            val flowParams = BillingFlowParams.newBuilder()
-                .setProductDetailsParamsList(listOf(productDetailsParams))
-                .build()
-            bc.launchBillingFlow(activity, flowParams)
-            return
-        }
-
-        val isDebuggable = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (isDebuggable) {
-            scope.launch {
-                ThemePreferences.getInstance(activity).purchaseTheme(theme)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        activity,
-                        "Play Console ID '${THEME_PRODUCT_IDS[theme]}' not published yet — unlocked ${theme.displayName} (Debug)!",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+        // TESTING ONLY: Grant theme for free without Play Billing. Revert this commit for production.
+        scope.launch {
+            ThemePreferences.getInstance(activity).purchaseTheme(theme)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    activity,
+                    "Unlocked ${theme.displayName} [Testing]!",
+                    Toast.LENGTH_LONG
+                ).show()
             }
-        } else {
-            Toast.makeText(activity, "Google Play Billing unavailable. Please try again.", Toast.LENGTH_SHORT).show()
         }
     }
 
     fun launchToolPurchase(activity: Activity, tool: AppTool) {
         if (tool.isFreeByDefault) return
-        val bc = billingClient
-        val pd = _toolProducts.value[tool]
-
-        if (bc != null && _isConnected.value && pd != null) {
-            val productDetailsParams = BillingFlowParams.ProductDetailsParams.newBuilder()
-                .setProductDetails(pd)
-                .build()
-            val flowParams = BillingFlowParams.newBuilder()
-                .setProductDetailsParamsList(listOf(productDetailsParams))
-                .build()
-            bc.launchBillingFlow(activity, flowParams)
-            return
-        }
-
-        val isDebuggable = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (isDebuggable) {
-            scope.launch {
-                ThemePreferences.getInstance(activity).purchaseTool(tool.id)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        activity,
-                        "Play Console ID '${TOOL_PRODUCT_IDS[tool]}' not published yet — unlocked ${tool.displayName} (Debug)!",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+        // TESTING ONLY: Grant tool for free without Play Billing. Revert this commit for production.
+        scope.launch {
+            ThemePreferences.getInstance(activity).purchaseTool(tool.id)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    activity,
+                    "Unlocked ${tool.displayName} [Testing]!",
+                    Toast.LENGTH_LONG
+                ).show()
             }
-        } else {
-            Toast.makeText(activity, "Google Play Billing unavailable. Please try again.", Toast.LENGTH_SHORT).show()
         }
     }
 
