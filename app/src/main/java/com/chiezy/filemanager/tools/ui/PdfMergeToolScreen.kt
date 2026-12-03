@@ -250,6 +250,7 @@ fun PdfMergeToolScreen(
         shortDescription = "Combine multiple PDF files into one ordered document with custom page reordering.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = AppTool.PDF_MERGE,
         dockedActionContent = {
             Button(
                 onClick = { startMerge() },

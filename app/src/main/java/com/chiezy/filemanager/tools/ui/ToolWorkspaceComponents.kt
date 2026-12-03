@@ -1,5 +1,6 @@
 package com.chiezy.filemanager.tools.ui
 
+import android.app.Activity
 import android.os.Environment
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +64,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chiezy.filemanager.data.billing.BillingManager
+import com.chiezy.filemanager.data.datastore.ThemePreferences
+import com.chiezy.filemanager.data.model.SubscriptionState
+import com.chiezy.filemanager.tools.model.AppTool
 import com.chiezy.filemanager.util.FileUtils
 import com.chiezy.filemanager.util.FormatUtils
 import java.io.File
@@ -101,12 +108,27 @@ fun ToolWorkspaceShell(
     shortDescription: String,
     onNavigateBack: () -> Unit,
     onNavigateToPremium: () -> Unit = {},
+    tool: AppTool? = null,
     infoContent: (@Composable () -> Unit)? = null,
     dockedActionContent: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var showInfoBanner by remember { mutableStateOf(false) }
     val canvasColor = ToolStudioColors.canvasBg
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val subscriptionState by remember(context) {
+        ThemePreferences.getInstance(context).subscriptionStateFlow
+    }.collectAsState(initial = SubscriptionState())
+    val toolProducts by BillingManager.toolProducts.collectAsState()
+    val showPermanentUnlockBanner = tool != null &&
+        !tool.isFreeByDefault &&
+        !subscriptionState.isToolOwnedPermanently(tool)
+    val priceLabel = if (tool != null) {
+        toolProducts[tool]?.oneTimePurchaseOfferDetails?.formattedPrice ?: "₹${tool.priceInr}"
+    } else {
+        ""
+    }
 
     Scaffold(
         containerColor = canvasColor,
@@ -179,6 +201,68 @@ fun ToolWorkspaceShell(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (showPermanentUnlockBanner && tool != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = accentColor.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LockOpen,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Own ${tool.displayName} forever",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ToolStudioColors.textPrimary
+                            )
+                            Text(
+                                text = if (subscriptionState.isProActive) {
+                                    "Included with Pro · Unlock permanently for $priceLabel"
+                                } else {
+                                    "One-time purchase · $priceLabel"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ToolStudioColors.textSecondary
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                if (activity != null) {
+                                    BillingManager.launchToolPurchase(activity, tool)
+                                } else {
+                                    onNavigateToPremium()
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accentColor,
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "Unlock · $priceLabel",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
             // Optional Info / Description Toggle Banner
             if (showInfoBanner) {
                 Surface(

@@ -190,6 +190,7 @@ fun PdfToImagesScreen(
         shortDescription = "Export all pages of a PDF document as high-resolution PNG or JPG image files.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = AppTool.PDF_TO_IMAGES,
         dockedActionContent = {
             Button(
                 onClick = { startExport() },

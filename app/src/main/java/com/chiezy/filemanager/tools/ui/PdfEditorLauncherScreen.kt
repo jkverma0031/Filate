@@ -228,6 +228,7 @@ fun PdfEditorLauncherScreen(
         shortDescription = "Crop margins, apply scan filters, adjust brightness/contrast, reorder pages, append new images, and export clean PDF copies.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = AppTool.PDF_EDITOR,
         dockedActionContent = {
             Button(
                 onClick = { startEditor() },

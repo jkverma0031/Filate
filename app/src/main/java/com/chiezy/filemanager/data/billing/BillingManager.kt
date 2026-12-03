@@ -194,7 +194,7 @@ object BillingManager : PurchasesUpdatedListener {
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                 scope.launch {
                     try {
-                        val activeSub = purchases.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+                        val activeSub = purchases.firstOrNull { isVerifiedPurchase(ctx, it) }
                         if (activeSub != null) {
                             acknowledgeIfNeeded(bc, activeSub)
                             val plan = activeSub.products.firstNotNullOfOrNull { pid ->
@@ -220,7 +220,7 @@ object BillingManager : PurchasesUpdatedListener {
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                 scope.launch {
                     try {
-                        purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }.forEach { purchase ->
+                        purchases.filter { isVerifiedPurchase(ctx, it) }.forEach { purchase ->
                             acknowledgeIfNeeded(bc, purchase)
                             purchase.products.forEach { pid ->
                                 THEME_PRODUCT_IDS.entries.firstOrNull { it.value == pid }?.key?.let { theme ->
@@ -247,7 +247,7 @@ object BillingManager : PurchasesUpdatedListener {
         if (billingResult.responseCode == BillingClient.BillingResponseCode.OK && purchases != null) {
             scope.launch {
                 val prefs = ThemePreferences.getInstance(ctx)
-                purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }.forEach { purchase ->
+                purchases.filter { isVerifiedPurchase(ctx, it) }.forEach { purchase ->
                     acknowledgeIfNeeded(bc, purchase)
                     purchase.products.forEach { pid ->
                         SUB_PRODUCT_IDS.entries.firstOrNull { it.value == pid }?.key?.let { plan ->
@@ -268,6 +268,13 @@ object BillingManager : PurchasesUpdatedListener {
         } else if (billingResult.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
             queryAndSyncPurchases(bc)
         }
+    }
+
+    private fun isVerifiedPurchase(context: Context, purchase: Purchase): Boolean {
+        return purchase.purchaseState == Purchase.PurchaseState.PURCHASED &&
+            purchase.purchaseToken.isNotBlank() &&
+            purchase.signature.isNotBlank() &&
+            purchase.packageName == context.packageName
     }
 
     private fun acknowledgeIfNeeded(client: BillingClient, purchase: Purchase) {
@@ -300,17 +307,26 @@ object BillingManager : PurchasesUpdatedListener {
             }
         }
 
-        // Instant Pro activation fallback when Play Console products are not yet published / billing unavailable
-        scope.launch {
-            ThemePreferences.getInstance(activity).activateSubscription(plan, withTrial = true)
-            withContext(Dispatchers.Main) {
-                Toast.makeText(
-                    activity,
-                    "Filate Pro Activated (${plan.title} Plan)!",
-                    Toast.LENGTH_LONG
-                ).show()
+        val isDebuggable = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebuggable) {
+            scope.launch {
+                ThemePreferences.getInstance(activity).activateSubscription(plan, withTrial = true)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        activity,
+                        "Filate Pro Activated (${plan.title} Plan) (Debug)!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
+        } else {
+            Toast.makeText(activity, "Google Play Billing unavailable. Please try again.", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    fun getFormattedToolPrice(tool: AppTool): String {
+        val pd = _toolProducts.value[tool]
+        return pd?.oneTimePurchaseOfferDetails?.formattedPrice ?: "₹${tool.priceInr}"
     }
 
     fun launchThemePurchase(activity: Activity, theme: DesignerTheme) {

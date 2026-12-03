@@ -204,6 +204,7 @@ fun PptToPdfScreen(
         shortDescription = "Convert PowerPoint presentations (.ppt, .pptx) into clean multi-page PDF documents offline.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = AppTool.PPT_TO_PDF,
         dockedActionContent = {
             Button(
                 onClick = { startConversion() },

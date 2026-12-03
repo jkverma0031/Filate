@@ -212,6 +212,7 @@ fun VideoCompressorScreen(
         shortDescription = "Shrink video file sizes offline using 3 side-by-side compression modes with live estimated size display.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = AppTool.VIDEO_COMPRESSOR,
         dockedActionContent = {
             Button(
                 onClick = { startCompress() },

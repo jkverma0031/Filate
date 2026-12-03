@@ -254,6 +254,7 @@ fun ImageConverterScreen(
         shortDescription = "Convert photos between PNG, JPG, WEBP, and BMP formats with custom background fill for transparent images.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = AppTool.IMAGE_FORMAT_CONVERTER,
         dockedActionContent = {
             Button(
                 onClick = { startConvert() },

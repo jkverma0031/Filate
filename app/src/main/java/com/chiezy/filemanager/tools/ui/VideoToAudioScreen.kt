@@ -229,6 +229,7 @@ fun VideoToAudioScreen(
         shortDescription = "Extract clean MP3, M4A, AAC, or WAV audio tracks from videos with playable, fully compliant audio output.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = AppTool.VIDEO_TO_MP3,
         dockedActionContent = {
             Button(
                 onClick = { startExtraction() },

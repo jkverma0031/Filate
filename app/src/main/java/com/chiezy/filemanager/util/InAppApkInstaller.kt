@@ -142,9 +142,12 @@ object InAppApkInstaller {
                                 @Suppress("DEPRECATION")
                                 intent.getParcelableExtra(Intent.EXTRA_INTENT)
                             }
-                            if (confirmIntent != null) {
-                                confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                runCatching { appCtx.startActivity(confirmIntent) }
+                            if (confirmIntent != null && isTrustedInstallerIntent(appCtx, confirmIntent)) {
+                                val safeIntent = Intent(confirmIntent).apply {
+                                    flags = flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION).inv()
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching { appCtx.startActivity(safeIntent) }
                             }
                             onStatus("Confirm installation prompt")
                         }
@@ -162,11 +165,12 @@ object InAppApkInstaller {
                     }
                 }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                appCtx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                appCtx.registerReceiver(receiver, filter)
-            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                appCtx,
+                receiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
 
             val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
@@ -182,5 +186,14 @@ object InAppApkInstaller {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private fun isTrustedInstallerIntent(context: Context, intent: Intent): Boolean {
+        val resolved = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            ?: return false
+        val appInfo = resolved.activityInfo?.applicationInfo ?: return false
+        val isSystemApp = (appInfo.flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or
+            android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+        return isSystemApp && resolved.activityInfo.packageName != context.packageName
     }
 }

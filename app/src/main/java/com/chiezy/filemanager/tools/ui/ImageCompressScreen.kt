@@ -237,6 +237,7 @@ fun ImageCompressScreen(
         shortDescription = "Compress photo file sizes offline using 3 side-by-side compression modes with live estimated size display.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = AppTool.IMAGE_COMPRESS,
         dockedActionContent = {
             Button(
                 onClick = { startCompress() },

@@ -221,6 +221,7 @@ fun DocumentToPdfScreen(
         shortDescription = if (isDocxMode) "Convert modern .docx documents into clean, beautifully formatted A4 PDF files offline." else "Convert Word (.doc, .rtf) documents into clean PDF files offline.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = currentTool,
         dockedActionContent = {
             Button(
                 onClick = { startConversion() },

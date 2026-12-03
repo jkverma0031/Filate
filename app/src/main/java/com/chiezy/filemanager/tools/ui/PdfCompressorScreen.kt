@@ -246,6 +246,7 @@ fun PdfCompressorScreen(
         shortDescription = "Shrink large PDF file sizes offline using 3 side-by-side compression modes with live estimated size display.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = AppTool.PDF_COMPRESSOR,
         dockedActionContent = {
             Button(
                 onClick = { startCompress() },

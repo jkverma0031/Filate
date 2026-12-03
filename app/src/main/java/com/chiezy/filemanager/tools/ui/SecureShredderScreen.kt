@@ -209,6 +209,7 @@ fun SecureShredderScreen(
         shortDescription = "Permanently wipe sensitive files by overwriting data blocks with multi-pass zero, ones, and random byte patterns before deletion.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = AppTool.SECURE_SHREDDER,
         dockedActionContent = {
             Button(
                 onClick = { if (pickedFiles.isNotEmpty()) showConfirmDialog = true },

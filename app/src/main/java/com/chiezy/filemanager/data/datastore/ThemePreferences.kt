@@ -40,6 +40,7 @@ class ThemePreferences private constructor(private val context: Context) {
         private val KEY_PURCHASED_THEMES = stringSetPreferencesKey("purchased_themes")
         private val KEY_PURCHASED_TOOLS = stringSetPreferencesKey("purchased_tools")
         private val KEY_SUB_FROM_PLAY = booleanPreferencesKey("sub_from_play")
+        private val KEY_ENTITLEMENT_SIG = stringPreferencesKey("entitlement_sig")
         private val KEY_SHOW_HIDDEN_FILES = booleanPreferencesKey("show_hidden_files")
         private val KEY_SEARCH_HISTORY = stringSetPreferencesKey("search_history")
         private val KEY_PINNED_PATHS = stringSetPreferencesKey("pinned_paths")
@@ -101,6 +102,9 @@ class ThemePreferences private constructor(private val context: Context) {
     }
 
     val subscriptionStateFlow: Flow<SubscriptionState> = context.dataStore.data.map { prefs ->
+        if (!isEntitlementValid(prefs)) {
+            return@map SubscriptionState()
+        }
         val isSub = prefs[KEY_IS_SUBSCRIBED] ?: false
         val planId = prefs[KEY_SUB_PLAN]
         val plan = SubscriptionPlan.entries.firstOrNull { it.id == planId }
@@ -119,10 +123,11 @@ class ThemePreferences private constructor(private val context: Context) {
     }
 
     val themeConfigFlow: Flow<ThemeConfig> = context.dataStore.data.map { prefs ->
-        val isSub = prefs[KEY_IS_SUBSCRIBED] ?: false
-        val expiresAt = prefs[KEY_SUB_EXPIRES_AT] ?: 0L
+        val valid = isEntitlementValid(prefs)
+        val isSub = valid && (prefs[KEY_IS_SUBSCRIBED] ?: false)
+        val expiresAt = if (valid) (prefs[KEY_SUB_EXPIRES_AT] ?: 0L) else 0L
         val isProActive = isSub && (expiresAt == 0L || System.currentTimeMillis() < expiresAt)
-        val purchased = prefs[KEY_PURCHASED_THEMES] ?: emptySet()
+        val purchased = if (valid) (prefs[KEY_PURCHASED_THEMES] ?: emptySet()) else emptySet()
 
         val rawDesigner = DesignerTheme.fromId(prefs[KEY_DESIGNER_THEME])
         // Enforce: subscription allows free use of designer themes ONLY while subscription is active
@@ -268,6 +273,70 @@ class ThemePreferences private constructor(private val context: Context) {
             .apply()
     }
 
+    private fun computeEntitlementSignature(
+        isSub: Boolean,
+        planId: String?,
+        isTrial: Boolean,
+        expiresAt: Long,
+        subFromPlay: Boolean,
+        purchasedThemes: Set<String>,
+        purchasedTools: Set<String>
+    ): String {
+        val payload = buildString {
+            append(isSub).append('|')
+            append(planId.orEmpty()).append('|')
+            append(isTrial).append('|')
+            append(expiresAt).append('|')
+            append(subFromPlay).append('|')
+            append(purchasedThemes.sorted().joinToString(",")).append('|')
+            append(purchasedTools.sorted().joinToString(","))
+        }
+        val deviceId = runCatching {
+            android.provider.Settings.Secure.getString(
+                context.contentResolver,
+                android.provider.Settings.Secure.ANDROID_ID
+            )
+        }.getOrNull().orEmpty()
+        val secret = "${context.packageName}:FilateProV2:$deviceId".toByteArray(Charsets.UTF_8)
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(secret, "HmacSHA256"))
+        return mac.doFinal(payload.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun isEntitlementValid(prefs: Preferences): Boolean {
+        val isSub = prefs[KEY_IS_SUBSCRIBED] ?: false
+        val purchasedThemes = prefs[KEY_PURCHASED_THEMES] ?: emptySet()
+        val purchasedTools = prefs[KEY_PURCHASED_TOOLS] ?: emptySet()
+        if (!isSub && purchasedThemes.isEmpty() && purchasedTools.isEmpty()) return true
+        val sig = prefs[KEY_ENTITLEMENT_SIG] ?: return false
+        val expected = computeEntitlementSignature(
+            isSub = isSub,
+            planId = prefs[KEY_SUB_PLAN],
+            isTrial = prefs[KEY_IS_TRIAL] ?: false,
+            expiresAt = prefs[KEY_SUB_EXPIRES_AT] ?: 0L,
+            subFromPlay = prefs[KEY_SUB_FROM_PLAY] ?: false,
+            purchasedThemes = purchasedThemes,
+            purchasedTools = purchasedTools
+        )
+        return java.security.MessageDigest.isEqual(
+            sig.toByteArray(Charsets.UTF_8),
+            expected.toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    private fun androidx.datastore.preferences.core.MutablePreferences.signEntitlements() {
+        this[KEY_ENTITLEMENT_SIG] = computeEntitlementSignature(
+            isSub = this[KEY_IS_SUBSCRIBED] ?: false,
+            planId = this[KEY_SUB_PLAN],
+            isTrial = this[KEY_IS_TRIAL] ?: false,
+            expiresAt = this[KEY_SUB_EXPIRES_AT] ?: 0L,
+            subFromPlay = this[KEY_SUB_FROM_PLAY] ?: false,
+            purchasedThemes = this[KEY_PURCHASED_THEMES] ?: emptySet(),
+            purchasedTools = this[KEY_PURCHASED_TOOLS] ?: emptySet()
+        )
+    }
+
     /** Local/debug subscription activation with explicit duration (+ optional 3-day trial). */
     suspend fun activateSubscription(plan: SubscriptionPlan, withTrial: Boolean = true) {
         val daysMs = (plan.durationDays + if (withTrial) 3 else 0) * 24L * 60L * 60L * 1000L
@@ -278,6 +347,7 @@ class ThemePreferences private constructor(private val context: Context) {
             prefs[KEY_IS_TRIAL] = withTrial
             prefs[KEY_SUB_EXPIRES_AT] = expiresAt
             prefs[KEY_SUB_FROM_PLAY] = false
+            prefs.signEntitlements()
         }
     }
 
@@ -293,13 +363,15 @@ class ThemePreferences private constructor(private val context: Context) {
                     prefs[KEY_SUB_PLAN] == activePlan.id &&
                     prefs[KEY_SUB_FROM_PLAY] == true &&
                     prefs[KEY_SUB_EXPIRES_AT] == 0L &&
-                    prefs[KEY_IS_TRIAL] == false
+                    prefs[KEY_IS_TRIAL] == false &&
+                    !prefs[KEY_ENTITLEMENT_SIG].isNullOrBlank()
                 if (!alreadySynced) {
                     prefs[KEY_IS_SUBSCRIBED] = true
                     prefs[KEY_SUB_PLAN] = activePlan.id
                     prefs[KEY_IS_TRIAL] = false
                     prefs[KEY_SUB_EXPIRES_AT] = 0L
                     prefs[KEY_SUB_FROM_PLAY] = true
+                    prefs.signEntitlements()
                 }
             } else if (prefs[KEY_SUB_FROM_PLAY] == true) {
                 prefs[KEY_IS_SUBSCRIBED] = false
@@ -313,6 +385,7 @@ class ThemePreferences private constructor(private val context: Context) {
                     prefs[KEY_DESIGNER_THEME] = DesignerTheme.CLASSIC.id
                     updateCache(cachedThemeConfig.copy(designerTheme = DesignerTheme.CLASSIC))
                 }
+                prefs.signEntitlements()
             }
         }
     }
@@ -330,6 +403,7 @@ class ThemePreferences private constructor(private val context: Context) {
                 prefs[KEY_DESIGNER_THEME] = DesignerTheme.CLASSIC.id
                 updateCache(cachedThemeConfig.copy(designerTheme = DesignerTheme.CLASSIC))
             }
+            prefs.signEntitlements()
         }
     }
 
@@ -340,6 +414,7 @@ class ThemePreferences private constructor(private val context: Context) {
             current.add(theme.id)
             prefs[KEY_PURCHASED_THEMES] = current
             prefs[KEY_DESIGNER_THEME] = theme.id
+            prefs.signEntitlements()
         }
     }
 
@@ -350,6 +425,9 @@ class ThemePreferences private constructor(private val context: Context) {
             val current = (prefs[KEY_PURCHASED_TOOLS] ?: emptySet()).toMutableSet()
             if (current.add(clean)) {
                 prefs[KEY_PURCHASED_TOOLS] = current
+                prefs.signEntitlements()
+            } else if (prefs[KEY_ENTITLEMENT_SIG].isNullOrBlank()) {
+                prefs.signEntitlements()
             }
         }
     }

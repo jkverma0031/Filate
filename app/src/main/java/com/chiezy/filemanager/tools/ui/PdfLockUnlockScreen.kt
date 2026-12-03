@@ -251,6 +251,7 @@ fun PdfLockUnlockScreen(
         shortDescription = if (isLockMode) "Encrypt and set a password on any PDF file for security." else "Remove password protection from encrypted PDF files.",
         onNavigateBack = onNavigateBack,
         onNavigateToPremium = onNavigateToPremium,
+        tool = currentTool,
         dockedActionContent = {
             Button(
                 onClick = { startAction() },
