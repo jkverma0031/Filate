@@ -247,6 +247,7 @@ fun CodeAndTextViewerScreen(
                                         }
                                     }
                                     DocBlock.Divider -> Spacer(Modifier.height(1.dp).fillMaxWidth().background(theme.border))
+                                    is DocBlock.ImageBlock -> Unit
                                 }
                             }
                         }

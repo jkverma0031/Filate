@@ -28,7 +28,7 @@ enum class AppTool(
         shortDescription = "Compress photos with estimated size display and quality sliders",
         category = ToolCategory.IMAGE,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_image_compress",
         supportedExtensions = IMAGE_RASTER_EXTENSIONS,
         supportsMultiInput = true
@@ -39,7 +39,7 @@ enum class AppTool(
         shortDescription = "Convert images offline between JPG, PNG, and WEBP",
         category = ToolCategory.IMAGE,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_image_format_converter",
         supportedExtensions = IMAGE_RASTER_EXTENSIONS,
         supportsMultiInput = true
@@ -52,7 +52,7 @@ enum class AppTool(
         shortDescription = "Convert legacy .doc and .rtf Word files to PDF offline",
         category = ToolCategory.PDF_DOCS,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_word_to_pdf",
         supportedExtensions = setOf("doc", "rtf"),
         supportsMultiInput = false
@@ -63,7 +63,7 @@ enum class AppTool(
         shortDescription = "Convert modern .docx documents into clean A4 PDFs",
         category = ToolCategory.PDF_DOCS,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_docx_to_pdf",
         supportedExtensions = setOf("docx"),
         supportsMultiInput = false
@@ -74,7 +74,7 @@ enum class AppTool(
         shortDescription = "Convert PowerPoint presentations (.ppt, .pptx) to PDF slides",
         category = ToolCategory.PDF_DOCS,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_ppt_to_pdf",
         supportedExtensions = setOf("ppt", "pptx"),
         supportsMultiInput = false
@@ -85,7 +85,7 @@ enum class AppTool(
         shortDescription = "Combine multiple PDF files into one ordered document with drag reorder",
         category = ToolCategory.PDF_DOCS,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_pdf_merge",
         supportedExtensions = setOf("pdf"),
         supportsMultiInput = true
@@ -96,7 +96,7 @@ enum class AppTool(
         shortDescription = "Shrink large PDF files offline with quality presets and estimated size",
         category = ToolCategory.PDF_DOCS,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_pdf_compressor",
         supportedExtensions = setOf("pdf"),
         supportsMultiInput = false
@@ -107,7 +107,7 @@ enum class AppTool(
         shortDescription = "Crop, filter, rotate, annotate, reorder and export PDF pages",
         category = ToolCategory.PDF_DOCS,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_pdf_editor",
         supportedExtensions = setOf("pdf"),
         supportsMultiInput = false
@@ -118,7 +118,7 @@ enum class AppTool(
         shortDescription = "Render PDF pages as high-resolution PNG or JPG images",
         category = ToolCategory.PDF_DOCS,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_pdf_to_images",
         supportedExtensions = setOf("pdf"),
         supportsMultiInput = false
@@ -129,7 +129,7 @@ enum class AppTool(
         shortDescription = "Encrypt and set a password on any PDF file for maximum security",
         category = ToolCategory.PDF_DOCS,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_pdf_lock",
         supportedExtensions = setOf("pdf"),
         supportsMultiInput = false
@@ -140,7 +140,7 @@ enum class AppTool(
         shortDescription = "Remove password protection from encrypted PDF files",
         category = ToolCategory.PDF_DOCS,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_pdf_unlock",
         supportedExtensions = setOf("pdf"),
         supportsMultiInput = false
@@ -153,7 +153,7 @@ enum class AppTool(
         shortDescription = "Extract high-quality audio tracks from MP4, MKV, and MOV videos to MP3",
         category = ToolCategory.AUDIO_VIDEO,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_video_to_mp3",
         supportedExtensions = VIDEO_EXTENSIONS,
         supportsMultiInput = true
@@ -164,7 +164,7 @@ enum class AppTool(
         shortDescription = "Shrink video file sizes offline with 3 compression modes and live size estimates",
         category = ToolCategory.AUDIO_VIDEO,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_video_compressor",
         supportedExtensions = VIDEO_EXTENSIONS,
         supportsMultiInput = false
@@ -177,7 +177,7 @@ enum class AppTool(
         shortDescription = "Permanently wipe sensitive files by overwriting data blocks before deleting",
         category = ToolCategory.FILE_UTILITIES,
         isFreeByDefault = false,
-        priceInr = 99,
+        priceInr = 49,
         playProductId = "tool_secure_shredder",
         supportedExtensions = setOf("*"),
         supportsMultiInput = true

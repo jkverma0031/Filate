@@ -38,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object BillingManager : PurchasesUpdatedListener {
 
     private const val MAX_PRODUCT_QUERY_BATCH = 20
+    private const val LIFETIME_PRODUCT_ID = "unlock_all_lifetime"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -66,6 +67,9 @@ object BillingManager : PurchasesUpdatedListener {
 
     private val _toolProducts = MutableStateFlow<Map<AppTool, ProductDetails>>(emptyMap())
     val toolProducts: StateFlow<Map<AppTool, ProductDetails>> = _toolProducts.asStateFlow()
+
+    private val _lifetimeProduct = MutableStateFlow<ProductDetails?>(null)
+    val lifetimeProduct: StateFlow<ProductDetails?> = _lifetimeProduct.asStateFlow()
 
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
@@ -135,9 +139,26 @@ object BillingManager : PurchasesUpdatedListener {
             }
         }
 
-        // Query Theme and Tool INAPP products in <= 20-item Play Billing batches
+        // Query Theme, Tool, and Lifetime INAPP products in <= 20-item Play Billing batches
         queryInAppProductsChunked(client, THEME_PRODUCT_IDS, _themeProducts)
         queryInAppProductsChunked(client, TOOL_PRODUCT_IDS, _toolProducts)
+        val lifetimeParams = QueryProductDetailsParams.newBuilder()
+            .setProductList(
+                listOf(
+                    QueryProductDetailsParams.Product.newBuilder()
+                        .setProductId(LIFETIME_PRODUCT_ID)
+                        .setProductType(BillingClient.ProductType.INAPP)
+                        .build()
+                )
+            )
+            .build()
+        client.queryProductDetailsAsync(lifetimeParams) { result, detailsResult ->
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                _lifetimeProduct.value = detailsResult.productDetailsList.firstOrNull {
+                    it.productId == LIFETIME_PRODUCT_ID
+                }
+            }
+        }
     }
 
     private fun <K> queryInAppProductsChunked(
@@ -223,6 +244,9 @@ object BillingManager : PurchasesUpdatedListener {
                         purchases.filter { isVerifiedPurchase(ctx, it) }.forEach { purchase ->
                             acknowledgeIfNeeded(bc, purchase)
                             purchase.products.forEach { pid ->
+                                if (pid == LIFETIME_PRODUCT_ID) {
+                                    prefs.unlockLifetime()
+                                }
                                 THEME_PRODUCT_IDS.entries.firstOrNull { it.value == pid }?.key?.let { theme ->
                                     prefs.purchaseTheme(theme)
                                 }
@@ -250,6 +274,9 @@ object BillingManager : PurchasesUpdatedListener {
                 purchases.filter { isVerifiedPurchase(ctx, it) }.forEach { purchase ->
                     acknowledgeIfNeeded(bc, purchase)
                     purchase.products.forEach { pid ->
+                        if (pid == LIFETIME_PRODUCT_ID) {
+                            prefs.unlockLifetime()
+                        }
                         SUB_PRODUCT_IDS.entries.firstOrNull { it.value == pid }?.key?.let { plan ->
                             prefs.syncSubscriptionFromPlay(plan)
                         }
@@ -287,16 +314,72 @@ object BillingManager : PurchasesUpdatedListener {
     }
 
     fun launchSubscriptionPurchase(activity: Activity, plan: SubscriptionPlan) {
-        // TESTING ONLY: Grant subscription for free without Play Billing. Revert this commit for production.
-        scope.launch {
-            ThemePreferences.getInstance(activity).activateSubscription(plan, withTrial = true)
-            withContext(Dispatchers.Main) {
-                Toast.makeText(
-                    activity,
-                    "Filate Pro Activated (${plan.title} Plan) [Testing]!",
-                    Toast.LENGTH_LONG
-                ).show()
+        val bc = billingClient
+        val pd = _subProducts.value[plan]
+
+        if (bc != null && _isConnected.value && pd != null) {
+            val offerToken = pd.subscriptionOfferDetails?.firstOrNull()?.offerToken
+            if (offerToken != null) {
+                val productDetailsParams = BillingFlowParams.ProductDetailsParams.newBuilder()
+                    .setProductDetails(pd)
+                    .setOfferToken(offerToken)
+                    .build()
+                val flowParams = BillingFlowParams.newBuilder()
+                    .setProductDetailsParamsList(listOf(productDetailsParams))
+                    .build()
+                val res = bc.launchBillingFlow(activity, flowParams)
+                if (res.responseCode == BillingClient.BillingResponseCode.OK) {
+                    return
+                }
             }
+        }
+
+        val isDebuggable = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebuggable) {
+            scope.launch {
+                ThemePreferences.getInstance(activity).activateSubscription(plan, withTrial = true)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        activity,
+                        "Filate Pro Activated (${plan.title} Plan) (Debug)!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        } else {
+            Toast.makeText(activity, "Google Play Billing unavailable. Please try again.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun launchLifetimePurchase(activity: Activity) {
+        val bc = billingClient
+        val pd = _lifetimeProduct.value
+
+        if (bc != null && _isConnected.value && pd != null) {
+            val productDetailsParams = BillingFlowParams.ProductDetailsParams.newBuilder()
+                .setProductDetails(pd)
+                .build()
+            val flowParams = BillingFlowParams.newBuilder()
+                .setProductDetailsParamsList(listOf(productDetailsParams))
+                .build()
+            bc.launchBillingFlow(activity, flowParams)
+            return
+        }
+
+        val isDebuggable = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebuggable) {
+            scope.launch {
+                ThemePreferences.getInstance(activity).unlockLifetime()
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        activity,
+                        "Filate Lifetime Unlocked (Debug)!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        } else {
+            Toast.makeText(activity, "Google Play Billing unavailable. Please try again.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -306,31 +389,67 @@ object BillingManager : PurchasesUpdatedListener {
     }
 
     fun launchThemePurchase(activity: Activity, theme: DesignerTheme) {
-        // TESTING ONLY: Grant theme for free without Play Billing. Revert this commit for production.
-        scope.launch {
-            ThemePreferences.getInstance(activity).purchaseTheme(theme)
-            withContext(Dispatchers.Main) {
-                Toast.makeText(
-                    activity,
-                    "Unlocked ${theme.displayName} [Testing]!",
-                    Toast.LENGTH_LONG
-                ).show()
+        val bc = billingClient
+        val pd = _themeProducts.value[theme]
+
+        if (bc != null && _isConnected.value && pd != null) {
+            val productDetailsParams = BillingFlowParams.ProductDetailsParams.newBuilder()
+                .setProductDetails(pd)
+                .build()
+            val flowParams = BillingFlowParams.newBuilder()
+                .setProductDetailsParamsList(listOf(productDetailsParams))
+                .build()
+            bc.launchBillingFlow(activity, flowParams)
+            return
+        }
+
+        val isDebuggable = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebuggable) {
+            scope.launch {
+                ThemePreferences.getInstance(activity).purchaseTheme(theme)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        activity,
+                        "Play Console ID '${THEME_PRODUCT_IDS[theme]}' not published yet — unlocked ${theme.displayName} (Debug)!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
+        } else {
+            Toast.makeText(activity, "Google Play Billing unavailable. Please try again.", Toast.LENGTH_SHORT).show()
         }
     }
 
     fun launchToolPurchase(activity: Activity, tool: AppTool) {
         if (tool.isFreeByDefault) return
-        // TESTING ONLY: Grant tool for free without Play Billing. Revert this commit for production.
-        scope.launch {
-            ThemePreferences.getInstance(activity).purchaseTool(tool.id)
-            withContext(Dispatchers.Main) {
-                Toast.makeText(
-                    activity,
-                    "Unlocked ${tool.displayName} [Testing]!",
-                    Toast.LENGTH_LONG
-                ).show()
+        val bc = billingClient
+        val pd = _toolProducts.value[tool]
+
+        if (bc != null && _isConnected.value && pd != null) {
+            val productDetailsParams = BillingFlowParams.ProductDetailsParams.newBuilder()
+                .setProductDetails(pd)
+                .build()
+            val flowParams = BillingFlowParams.newBuilder()
+                .setProductDetailsParamsList(listOf(productDetailsParams))
+                .build()
+            bc.launchBillingFlow(activity, flowParams)
+            return
+        }
+
+        val isDebuggable = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebuggable) {
+            scope.launch {
+                ThemePreferences.getInstance(activity).purchaseTool(tool.id)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        activity,
+                        "Play Console ID '${TOOL_PRODUCT_IDS[tool]}' not published yet — unlocked ${tool.displayName} (Debug)!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
+        } else {
+            Toast.makeText(activity, "Google Play Billing unavailable. Please try again.", Toast.LENGTH_SHORT).show()
         }
     }
 

@@ -284,7 +284,7 @@ fun RecentFilesScreen(
                         val itemKeys = remember(uiState.files) { uiState.files.map { it.path } }
                         LazyVerticalGrid(
                             state = gridState,
-                            columns = GridCells.Adaptive(minSize = 105.dp),
+                            columns = GridCells.Fixed(4),
                             contentPadding = PaddingValues(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),

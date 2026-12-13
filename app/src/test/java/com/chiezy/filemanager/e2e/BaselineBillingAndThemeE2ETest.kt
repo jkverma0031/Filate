@@ -48,12 +48,12 @@ class BaselineBillingAndThemeE2ETest {
     @Test
     fun tier1_subscriptionPlan_pricingDurationAndBadgesConsistent() {
         assertEquals("weekly", SubscriptionPlan.WEEKLY.id)
-        assertEquals("₹49", SubscriptionPlan.WEEKLY.priceDisplay)
+        assertEquals("₹29", SubscriptionPlan.WEEKLY.priceDisplay)
         assertEquals(7, SubscriptionPlan.WEEKLY.durationDays)
         assertNull(SubscriptionPlan.WEEKLY.badge)
 
         assertEquals("monthly", SubscriptionPlan.MONTHLY.id)
-        assertEquals("₹149", SubscriptionPlan.MONTHLY.priceDisplay)
+        assertEquals("₹99", SubscriptionPlan.MONTHLY.priceDisplay)
         assertEquals(30, SubscriptionPlan.MONTHLY.durationDays)
         assertEquals("MOST POPULAR", SubscriptionPlan.MONTHLY.badge)
         assertEquals("SAVE 29%", SubscriptionPlan.MONTHLY.discountBadge)
@@ -176,7 +176,7 @@ class BaselineBillingAndThemeE2ETest {
         assertEquals(0, DesignerTheme.CLASSIC.priceInr)
         for (proTheme in baselineThemes.filter { it != DesignerTheme.CLASSIC }) {
             assertFalse("${proTheme.id} must be paid", proTheme.isFree)
-            assertEquals(99, proTheme.priceInr)
+            assertEquals(49, proTheme.priceInr)
         }
     }
 

@@ -40,6 +40,7 @@ class ThemePreferences private constructor(private val context: Context) {
         private val KEY_PURCHASED_THEMES = stringSetPreferencesKey("purchased_themes")
         private val KEY_PURCHASED_TOOLS = stringSetPreferencesKey("purchased_tools")
         private val KEY_SUB_FROM_PLAY = booleanPreferencesKey("sub_from_play")
+        private val KEY_IS_LIFETIME_UNLOCKED = booleanPreferencesKey("is_lifetime_unlocked")
         private val KEY_ENTITLEMENT_SIG = stringPreferencesKey("entitlement_sig")
         private val KEY_SHOW_HIDDEN_FILES = booleanPreferencesKey("show_hidden_files")
         private val KEY_SEARCH_HISTORY = stringSetPreferencesKey("search_history")
@@ -112,21 +113,24 @@ class ThemePreferences private constructor(private val context: Context) {
         val expiresAt = prefs[KEY_SUB_EXPIRES_AT] ?: 0L
         val purchasedThemes = prefs[KEY_PURCHASED_THEMES] ?: emptySet()
         val purchasedTools = prefs[KEY_PURCHASED_TOOLS] ?: emptySet()
+        val isLifetime = prefs[KEY_IS_LIFETIME_UNLOCKED] ?: false
         SubscriptionState(
             isSubscribed = isSub,
             activePlan = plan,
             isTrialActive = isTrial,
             expiresAtMs = expiresAt,
             purchasedThemeIds = purchasedThemes,
-            purchasedToolIds = purchasedTools
+            purchasedToolIds = purchasedTools,
+            isLifetimeUnlocked = isLifetime
         )
     }
 
     val themeConfigFlow: Flow<ThemeConfig> = context.dataStore.data.map { prefs ->
         val valid = isEntitlementValid(prefs)
         val isSub = valid && (prefs[KEY_IS_SUBSCRIBED] ?: false)
+        val isLifetime = valid && (prefs[KEY_IS_LIFETIME_UNLOCKED] ?: false)
         val expiresAt = if (valid) (prefs[KEY_SUB_EXPIRES_AT] ?: 0L) else 0L
-        val isProActive = isSub && (expiresAt == 0L || System.currentTimeMillis() < expiresAt)
+        val isProActive = isLifetime || (isSub && (expiresAt == 0L || System.currentTimeMillis() < expiresAt))
         val purchased = if (valid) (prefs[KEY_PURCHASED_THEMES] ?: emptySet()) else emptySet()
 
         val rawDesigner = DesignerTheme.fromId(prefs[KEY_DESIGNER_THEME])
@@ -279,6 +283,7 @@ class ThemePreferences private constructor(private val context: Context) {
         isTrial: Boolean,
         expiresAt: Long,
         subFromPlay: Boolean,
+        isLifetime: Boolean,
         purchasedThemes: Set<String>,
         purchasedTools: Set<String>
     ): String {
@@ -288,6 +293,7 @@ class ThemePreferences private constructor(private val context: Context) {
             append(isTrial).append('|')
             append(expiresAt).append('|')
             append(subFromPlay).append('|')
+            append(isLifetime).append('|')
             append(purchasedThemes.sorted().joinToString(",")).append('|')
             append(purchasedTools.sorted().joinToString(","))
         }
@@ -306,9 +312,10 @@ class ThemePreferences private constructor(private val context: Context) {
 
     private fun isEntitlementValid(prefs: Preferences): Boolean {
         val isSub = prefs[KEY_IS_SUBSCRIBED] ?: false
+        val isLifetime = prefs[KEY_IS_LIFETIME_UNLOCKED] ?: false
         val purchasedThemes = prefs[KEY_PURCHASED_THEMES] ?: emptySet()
         val purchasedTools = prefs[KEY_PURCHASED_TOOLS] ?: emptySet()
-        if (!isSub && purchasedThemes.isEmpty() && purchasedTools.isEmpty()) return true
+        if (!isSub && !isLifetime && purchasedThemes.isEmpty() && purchasedTools.isEmpty()) return true
         val sig = prefs[KEY_ENTITLEMENT_SIG] ?: return false
         val expected = computeEntitlementSignature(
             isSub = isSub,
@@ -316,6 +323,7 @@ class ThemePreferences private constructor(private val context: Context) {
             isTrial = prefs[KEY_IS_TRIAL] ?: false,
             expiresAt = prefs[KEY_SUB_EXPIRES_AT] ?: 0L,
             subFromPlay = prefs[KEY_SUB_FROM_PLAY] ?: false,
+            isLifetime = isLifetime,
             purchasedThemes = purchasedThemes,
             purchasedTools = purchasedTools
         )
@@ -332,9 +340,17 @@ class ThemePreferences private constructor(private val context: Context) {
             isTrial = this[KEY_IS_TRIAL] ?: false,
             expiresAt = this[KEY_SUB_EXPIRES_AT] ?: 0L,
             subFromPlay = this[KEY_SUB_FROM_PLAY] ?: false,
+            isLifetime = this[KEY_IS_LIFETIME_UNLOCKED] ?: false,
             purchasedThemes = this[KEY_PURCHASED_THEMES] ?: emptySet(),
             purchasedTools = this[KEY_PURCHASED_TOOLS] ?: emptySet()
         )
+    }
+
+    suspend fun unlockLifetime() {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_IS_LIFETIME_UNLOCKED] = true
+            prefs.signEntitlements()
+        }
     }
 
     /** Local/debug subscription activation with explicit duration (+ optional 3-day trial). */

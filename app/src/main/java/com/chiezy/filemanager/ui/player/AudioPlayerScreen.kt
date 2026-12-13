@@ -3,6 +3,9 @@ package com.chiezy.filemanager.ui.player
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -122,16 +125,60 @@ fun AudioPlayerScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceEvenly
         ) {
-            // Album Art Hero with subtle border and elevation
-            Surface(
+            // Album Art Hero with theme-aware pulsing ambient glow
+            val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "audioGlow")
+            val pulseScale by infiniteTransition.animateFloat(
+                initialValue = 0.98f,
+                targetValue = 1.05f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    animation = androidx.compose.animation.core.tween(1800, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                ),
+                label = "pulseScale"
+            )
+            val glowAlpha by infiniteTransition.animateFloat(
+                initialValue = 0.22f,
+                targetValue = 0.50f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    animation = androidx.compose.animation.core.tween(1800, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                ),
+                label = "glowAlpha"
+            )
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .fillMaxWidth(0.78f)
-                    .aspectRatio(1f),
-                shape = RoundedCornerShape(28.dp),
-                shadowElevation = 14.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                color = MaterialTheme.colorScheme.primaryContainer
+                    .fillMaxWidth(0.80f)
+                    .aspectRatio(1f)
             ) {
+                if (playerState.isPlaying) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = pulseScale
+                                scaleY = pulseScale
+                            }
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        MaterialTheme.colorScheme.primary.copy(alpha = glowAlpha),
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = glowAlpha * 0.5f),
+                                        Color.Transparent
+                                    )
+                                ),
+                                shape = RoundedCornerShape(36.dp)
+                            )
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize(0.95f),
+                    shape = RoundedCornerShape(28.dp),
+                    shadowElevation = 14.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
                 if (albumArt != null) {
                     Image(
                         bitmap = albumArt!!.asImageBitmap(),
@@ -161,6 +208,7 @@ fun AudioPlayerScreen(
                         )
                     }
                 }
+            }
             }
 
             // Track metadata
@@ -309,7 +357,11 @@ fun AudioPlayerScreen(
                 // Repeat / Loop
                 IconButton(onClick = { AudioPlaybackManager.toggleRepeat() }) {
                     Icon(
-                        imageVector = Icons.Default.Repeat,
+                        imageVector = if (playerState.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
+                            Icons.Rounded.RepeatOne
+                        } else {
+                            Icons.Default.Repeat
+                        },
                         contentDescription = "Repeat",
                         tint = if (playerState.isRepeat) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -330,7 +382,7 @@ private fun extractAlbumArt(filePath: String): Bitmap? {
         retriever.setDataSource(filePath)
         val artBytes = retriever.embeddedPicture
         if (artBytes != null) {
-            return BitmapFactory.decodeByteArray(artBytes, 0, artBytes.size)
+            return decodeSampledBitmapFromBytes(artBytes, 1024)
         }
     } catch (_: Exception) {
     } finally {
@@ -340,17 +392,48 @@ private fun extractAlbumArt(filePath: String): Bitmap? {
         }
     }
 
-    // 2. Fallback: look for common album art files in the same directory
+    // 2. Fallback: look for common album art files in the same directory (case-insensitive)
     val parent = file.parentFile ?: return null
-    val candidates = listOf("cover.jpg", "cover.png", "folder.jpg", "folder.png", "albumart.jpg", "albumart.png")
-    for (name in candidates) {
-        val candidate = File(parent, name)
-        if (candidate.exists() && candidate.length() > 0) {
-            try {
-                return BitmapFactory.decodeFile(candidate.absolutePath)
-            } catch (_: Exception) {
-            }
+    val coverNames = setOf("cover", "folder", "albumart", "front", "thumb")
+    val imageExts = setOf("jpg", "jpeg", "png", "webp")
+    val match = parent.listFiles()?.firstOrNull { candidate ->
+        candidate.isFile && candidate.length() > 0 &&
+            candidate.nameWithoutExtension.lowercase() in coverNames &&
+            candidate.extension.lowercase() in imageExts
+    }
+    if (match != null) {
+        try {
+            return decodeSampledBitmapFromFile(match.absolutePath, 1024)
+        } catch (_: Exception) {
         }
     }
     return null
+}
+
+private fun decodeSampledBitmapFromBytes(bytes: ByteArray, maxDim: Int): Bitmap? {
+    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    opts.inSampleSize = calculateInSampleSize(opts.outWidth, opts.outHeight, maxDim)
+    opts.inJustDecodeBounds = false
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+}
+
+private fun decodeSampledBitmapFromFile(path: String, maxDim: Int): Bitmap? {
+    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, opts)
+    opts.inSampleSize = calculateInSampleSize(opts.outWidth, opts.outHeight, maxDim)
+    opts.inJustDecodeBounds = false
+    return BitmapFactory.decodeFile(path, opts)
+}
+
+private fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
+    var inSampleSize = 1
+    if (width > maxDim || height > maxDim) {
+        val halfW = width / 2
+        val halfH = height / 2
+        while ((halfW / inSampleSize) >= maxDim && (halfH / inSampleSize) >= maxDim) {
+            inSampleSize *= 2
+        }
+    }
+    return inSampleSize
 }

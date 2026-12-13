@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -277,7 +279,7 @@ fun PremiumScreen(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(128.dp)
+                                .heightIn(min = 148.dp)
                         ) {
                             Column(
                                 modifier = Modifier
@@ -363,14 +365,11 @@ fun PremiumScreen(
                         Text("Cancel Subscription", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                 } else {
+                    val lifetimeProduct by BillingManager.lifetimeProduct.collectAsState()
+                    val lifetimePrice = lifetimeProduct?.oneTimePurchaseOfferDetails?.formattedPrice ?: "₹1,499"
+
                     Button(
                         onClick = {
-                            scope.launch {
-                                prefs.activateSubscription(selectedPlan, withTrial = true)
-                                withContext(Dispatchers.Main) {
-                                    Toast.makeText(context, "Filate Pro Activated!", Toast.LENGTH_SHORT).show()
-                                }
-                            }
                             if (activity != null) {
                                 BillingManager.launchSubscriptionPurchase(activity, selectedPlan)
                             }
@@ -384,13 +383,32 @@ fun PremiumScreen(
                             contentColor = Color.Black
                         )
                     ) {
-                        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, modifier = Modifier.size(22.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Start 3-Day Free Trial",
+                            text = "Continue with ${selectedPlan.title}",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 16.sp
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = {
+                            if (activity != null) {
+                                BillingManager.launchLifetimePurchase(activity)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.5.dp, goldAccent)
+                    ) {
+                        Text(
+                            text = "Unlock Everything Forever · $lifetimePrice",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = goldAccent
                         )
                     }
 

@@ -20,6 +20,7 @@ internal sealed interface DocBlock {
     data class Heading(val text: String, val level: Int) : DocBlock
     data class Paragraph(val text: String, val isBullet: Boolean = false) : DocBlock
     data class TableBlock(val rows: List<List<String>>) : DocBlock
+    data class ImageBlock(val bytes: ByteArray) : DocBlock
     data object Divider : DocBlock
 }
 
@@ -359,13 +360,17 @@ private fun colIndexFromRef(ref: String, fallback: Int): Int {
 private fun parseDocxRich(file: File): ParsedDocumentContent {
     val blocks = mutableListOf<DocBlock>()
     ZipFile(file).use { zip ->
+        val rels = parsePptxRels(zip, "word/_rels/document.xml.rels", "word")
         val entry = zip.getEntry("word/document.xml") ?: return ParsedDocumentContent.Error("Invalid DOCX file")
         val xml = zip.getInputStream(entry).bufferedReader().readText()
         val parser = XmlPullParserFactory.newInstance().newPullParser().apply { setInput(StringReader(xml)) }
         val pBuf = StringBuilder()
+        val cellBuf = StringBuilder()
         var headingLevel = 0
         var isBullet = false
+        var hasBottomBorder = false
         var inTable = false
+        var inCell = false
         var tableRows = mutableListOf<List<String>>()
         var tableRow = mutableListOf<String>()
         var event = parser.eventType
@@ -374,7 +379,8 @@ private fun parseDocxRich(file: File): ParsedDocumentContent {
                 XmlPullParser.START_TAG -> when (parser.name) {
                     "w:tbl", "tbl" -> { inTable = true; tableRows = mutableListOf() }
                     "w:tr", "tr" -> if (inTable) tableRow = mutableListOf()
-                    "w:p", "p" -> { pBuf.clear(); headingLevel = 0; isBullet = false }
+                    "w:tc", "tc" -> if (inTable) { inCell = true; cellBuf.clear() }
+                    "w:p", "p" -> { pBuf.clear(); headingLevel = 0; isBullet = false; hasBottomBorder = false }
                     "w:pStyle", "pStyle" -> {
                         val v = parser.getAttributeValue(null, "w:val") ?: parser.getAttributeValue(null, "val") ?: ""
                         headingLevel = when {
@@ -385,17 +391,49 @@ private fun parseDocxRich(file: File): ParsedDocumentContent {
                         }
                     }
                     "w:numPr", "numPr" -> isBullet = true
+                    "w:bottom", "bottom", "w:hr", "hr" -> if (!inTable) hasBottomBorder = true
+                    "a:blip", "blip", "v:imagedata", "imagedata" -> {
+                        val rId = parser.getAttributeValue(null, "r:embed")
+                            ?: parser.getAttributeValue(null, "r:id")
+                            ?: parser.getAttributeValue(null, "embed")
+                            ?: parser.getAttributeValue(null, "id")
+                        if (rId != null) {
+                            val target = rels[rId]?.first
+                            if (target != null) {
+                                val imgEntry = zip.getEntry(target)
+                                if (imgEntry != null) {
+                                    runCatching {
+                                        zip.getInputStream(imgEntry).use { it.readBytes() }
+                                    }.getOrNull()?.let { bytes ->
+                                        if (bytes.isNotEmpty()) blocks.add(DocBlock.ImageBlock(bytes))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 XmlPullParser.TEXT -> pBuf.append(parser.text ?: "")
                 XmlPullParser.END_TAG -> when (parser.name) {
                     "w:p", "p" -> {
                         val t = pBuf.toString().trim()
-                        if (inTable) {
-                            if (t.isNotEmpty()) tableRow.add(t)
-                        } else if (t.isNotEmpty()) {
-                            if (headingLevel > 0) blocks.add(DocBlock.Heading(t, headingLevel))
-                            else blocks.add(DocBlock.Paragraph(t, isBullet = isBullet))
+                        if (inCell) {
+                            if (t.isNotEmpty()) {
+                                if (cellBuf.isNotEmpty()) cellBuf.append('\n')
+                                cellBuf.append(t)
+                            }
+                        } else if (!inTable) {
+                            if (t.isNotEmpty()) {
+                                if (headingLevel > 0) blocks.add(DocBlock.Heading(t, headingLevel))
+                                else blocks.add(DocBlock.Paragraph(t, isBullet = isBullet))
+                            }
+                            if (hasBottomBorder) {
+                                blocks.add(DocBlock.Divider)
+                            }
                         }
+                    }
+                    "w:tc", "tc" -> if (inCell) {
+                        tableRow.add(cellBuf.toString())
+                        inCell = false
                     }
                     "w:tr", "tr" -> if (inTable && tableRow.isNotEmpty()) tableRows.add(tableRow)
                     "w:tbl", "tbl" -> {

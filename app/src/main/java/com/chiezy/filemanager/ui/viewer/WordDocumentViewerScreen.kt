@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -101,6 +102,7 @@ fun WordDocumentViewerScreen(
                 is DocBlock.Heading -> blk.text.contains(searchQuery, true)
                 is DocBlock.Paragraph -> blk.text.contains(searchQuery, true)
                 is DocBlock.TableBlock -> blk.rows.any { row -> row.any { it.contains(searchQuery, true) } }
+                is DocBlock.ImageBlock -> false
                 DocBlock.Divider -> false
             }
             if (matched) idx else null
@@ -259,6 +261,25 @@ fun WordDocumentViewerScreen(
                                                                 }
                                                             }
                                                         }
+                                                    }
+                                                }
+                                                is DocBlock.ImageBlock -> {
+                                                    val bmp = remember(block.bytes) {
+                                                        android.graphics.BitmapFactory.decodeByteArray(
+                                                            block.bytes,
+                                                            0,
+                                                            block.bytes.size
+                                                        )?.asImageBitmap()
+                                                    }
+                                                    if (bmp != null) {
+                                                        androidx.compose.foundation.Image(
+                                                            bitmap = bmp,
+                                                            contentDescription = "Document Image",
+                                                            contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(vertical = 6.dp)
+                                                        )
                                                     }
                                                 }
                                                 DocBlock.Divider -> HorizontalDivider(color = theme.border)

@@ -440,7 +440,7 @@ internal object PptxSlideRenderer {
                 current.add(layout to (3f * ptToPx * fitScale))
             }
             builtLayouts = current
-            if (totalH <= availH || fitScale <= 0.52f) break
+            if (totalH <= availH || fitScale <= 0.35f) break
             fitScale *= (availH / totalH).coerceIn(0.65f, 0.92f)
         }
 

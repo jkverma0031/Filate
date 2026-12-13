@@ -14,7 +14,7 @@ enum class SubscriptionPlan(
     WEEKLY(
         id = "weekly",
         title = "Weekly",
-        priceDisplay = "₹49",
+        priceDisplay = "₹29",
         periodLabel = "per week",
         badge = null,
         discountBadge = null,
@@ -23,7 +23,7 @@ enum class SubscriptionPlan(
     MONTHLY(
         id = "monthly",
         title = "Monthly",
-        priceDisplay = "₹149",
+        priceDisplay = "₹99",
         periodLabel = "per month",
         badge = "MOST POPULAR",
         discountBadge = "SAVE 29%",
@@ -46,10 +46,11 @@ data class SubscriptionState(
     val isTrialActive: Boolean = false,
     val expiresAtMs: Long = 0L,
     val purchasedThemeIds: Set<String> = emptySet(),
-    val purchasedToolIds: Set<String> = emptySet()
+    val purchasedToolIds: Set<String> = emptySet(),
+    val isLifetimeUnlocked: Boolean = false
 ) {
     val isProActive: Boolean
-        get() = isSubscribed && (expiresAtMs == 0L || System.currentTimeMillis() < expiresAtMs)
+        get() = isLifetimeUnlocked || (isSubscribed && (expiresAtMs == 0L || System.currentTimeMillis() < expiresAtMs))
 
     fun isThemeUnlocked(theme: DesignerTheme): Boolean {
         return theme.isFree || isProActive || purchasedThemeIds.contains(theme.id)

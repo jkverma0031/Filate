@@ -246,7 +246,9 @@ fun PdfViewerScreen(
 
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var panOffsetX by remember { mutableFloatStateOf(0f) }
+    var panOffsetY by remember { mutableFloatStateOf(0f) }
     var containerWidthPx by remember { mutableFloatStateOf(1f) }
+    var containerHeightPx by remember { mutableFloatStateOf(1f) }
 
     val listState = rememberLazyListState()
     val pagerState = rememberPagerState(pageCount = { pageCount.coerceAtLeast(1) })
@@ -348,7 +350,10 @@ fun PdfViewerScreen(
             else -> {
                 val zoomModifier = Modifier
                     .fillMaxSize()
-                    .onSizeChanged { containerWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                    .onSizeChanged {
+                        containerWidthPx = it.width.toFloat().coerceAtLeast(1f)
+                        containerHeightPx = it.height.toFloat().coerceAtLeast(1f)
+                    }
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = { showChrome = !showChrome },
@@ -356,6 +361,7 @@ fun PdfViewerScreen(
                                 if (zoomScale > 1.05f) {
                                     zoomScale = 1f
                                     panOffsetX = 0f
+                                    panOffsetY = 0f
                                 } else {
                                     zoomScale = 2.0f
                                 }
@@ -367,15 +373,34 @@ fun PdfViewerScreen(
                             awaitFirstDown(requireUnconsumed = false)
                             do {
                                 val event = awaitPointerEvent()
-                                val zoomChange = event.calculateZoom()
-                                val panChange = event.calculatePan()
-                                if (event.changes.size >= 2 || zoomScale > 1.02f) {
-                                    val nextZoom = (zoomScale * zoomChange).coerceIn(0.5f, 3.5f)
+                                val pointerCount = event.changes.count { it.pressed }
+                                if (pointerCount >= 2) {
+                                    val zoomChange = event.calculateZoom()
+                                    val panChange = event.calculatePan()
+                                    val oldZoom = zoomScale
+                                    val nextZoom = (oldZoom * zoomChange).coerceIn(0.5f, 4.0f)
                                     zoomScale = nextZoom
-                                    val maxPan = ((nextZoom - 1f) * containerWidthPx) / 2f
-                                    panOffsetX = if (nextZoom <= 1.02f) 0f
-                                    else (panOffsetX + panChange.x).coerceIn(-maxPan, maxPan)
-                                    if (event.changes.size >= 2) event.changes.forEach { it.consume() }
+                                    if (nextZoom <= 1.02f) {
+                                        panOffsetX = 0f
+                                        panOffsetY = 0f
+                                    } else {
+                                        val maxPanX = ((nextZoom - 1f) * containerWidthPx) / 2f
+                                        val maxPanY = ((nextZoom - 1f) * containerHeightPx) / 2f
+                                        panOffsetX = (panOffsetX + panChange.x).coerceIn(-maxPanX, maxPanX)
+                                        panOffsetY = (panOffsetY + panChange.y).coerceIn(-maxPanY, maxPanY)
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                } else if (zoomScale > 1.02f) {
+                                    val panChange = event.calculatePan()
+                                    val maxPanX = ((zoomScale - 1f) * containerWidthPx) / 2f
+                                    val maxPanY = ((zoomScale - 1f) * containerHeightPx) / 2f
+                                    val prevX = panOffsetX
+                                    val prevY = panOffsetY
+                                    panOffsetX = (panOffsetX + panChange.x).coerceIn(-maxPanX, maxPanX)
+                                    panOffsetY = (panOffsetY + panChange.y).coerceIn(-maxPanY, maxPanY)
+                                    if (panOffsetX != prevX || panOffsetY != prevY) {
+                                        event.changes.forEach { it.consume() }
+                                    }
                                 }
                             } while (event.changes.any { it.pressed })
                         }
@@ -384,13 +409,14 @@ fun PdfViewerScreen(
                         scaleX = zoomScale
                         scaleY = zoomScale
                         translationX = panOffsetX
+                        translationY = panOffsetY
                     }
 
                 if (layoutMode == PdfLayoutMode.CONTINUOUS) {
                     LazyColumn(
                         state = listState,
                         modifier = zoomModifier,
-                        contentPadding = PaddingValues(top = 84.dp, bottom = 92.dp, start = 12.dp, end = 20.dp),
+                        contentPadding = PaddingValues(top = 96.dp, bottom = 92.dp, start = 8.dp, end = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -414,7 +440,7 @@ fun PdfViewerScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(start = 12.dp, end = 20.dp, top = 84.dp, bottom = 92.dp),
+                                .padding(start = 8.dp, end = 8.dp, top = 96.dp, bottom = 92.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             PdfRenderedPageCard(
@@ -716,6 +742,7 @@ fun PdfViewerScreen(
                                     layoutMode = mode
                                     zoomScale = 1f
                                     panOffsetX = 0f
+                                    panOffsetY = 0f
                                     jumpToPage(saved)
                                 },
                                 shape = RoundedCornerShape(14.dp),

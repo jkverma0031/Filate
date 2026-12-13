@@ -543,7 +543,7 @@ fun BrowserScreen(
                         EmptyFolderView(modifier = Modifier.align(Alignment.Center))
                     } else if (uiState.isGridView) {
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(105.dp),
+                            columns = GridCells.Fixed(4),
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(12.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -633,7 +633,7 @@ fun BrowserScreen(
                     val itemKeys = remember(uiState.files) { uiState.files.map { it.path } }
                     LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Adaptive(105.dp),
+                        columns = GridCells.Fixed(4),
                         modifier = Modifier
                             .fillMaxSize()
                             .shortListStretch { gridState.canScrollForward || gridState.canScrollBackward }

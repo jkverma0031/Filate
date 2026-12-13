@@ -424,18 +424,10 @@ fun ImageViewerScreen(
                     ) {
                         itemsIndexed(imageFiles, key = { _, f -> f.absolutePath }) { idx, file ->
                             val isSelected = idx == pagerState.currentPage
-                            val thumbWidth by animateDpAsState(
-                                targetValue = if (isSelected) 54.dp else 40.dp,
-                                label = "thumbWidth"
-                            )
-                            val thumbHeight by animateDpAsState(
-                                targetValue = if (isSelected) 56.dp else 46.dp,
-                                label = "thumbHeight"
-                            )
 
                             Box(
                                 modifier = Modifier
-                                    .size(width = thumbWidth, height = thumbHeight)
+                                    .size(width = 44.dp, height = 48.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .border(
                                         width = if (isSelected) 2.dp else 0.6.dp,

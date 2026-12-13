@@ -1009,7 +1009,7 @@ fun PrivateStorageScreen(
                         val itemKeys = remember(uiState.fileItems) { uiState.fileItems.map { it.path } }
                         LazyVerticalGrid(
                             state = gridState,
-                            columns = GridCells.Adaptive(105.dp),
+                            columns = GridCells.Fixed(4),
                             contentPadding = PaddingValues(12.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1961,9 +1961,9 @@ private fun VaultItemRow(
     val (icon, iconTint) = when {
         item.mimeType.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp") ->
             Icons.Default.Image to Color(0xFF4CAF50)
-        item.mimeType.startsWith("video/") || ext in setOf("mp4", "mkv", "mov", "avi", "webm") ->
+        item.mimeType.startsWith("video/") || ext in com.chiezy.filemanager.util.FileUtils.videoExtensions ->
             Icons.Default.Videocam to Color(0xFFE91E63)
-        item.mimeType.startsWith("audio/") || ext in setOf("mp3", "wav", "flac", "m4a", "ogg", "aac") ->
+        item.mimeType.startsWith("audio/") || ext in com.chiezy.filemanager.util.FileUtils.audioExtensions ->
             Icons.Default.AudioFile to Color(0xFF9C27B0)
         ext == "pdf" ->
             Icons.Default.PictureAsPdf to Color(0xFFE53935)

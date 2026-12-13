@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -179,19 +180,31 @@ internal fun Modifier.freeZoomStage(state: ViewerZoomState): Modifier = this
             do {
                 val event = awaitPointerEvent()
                 val pointerCount = event.changes.count { it.pressed }
-                if (pointerCount >= 2 || state.scale > 1.01f) {
+                if (pointerCount >= 2) {
                     val zoomChange = event.calculateZoom()
                     val panChange = event.calculatePan()
-                    val nextScale = (state.scale * zoomChange).coerceIn(state.minScale, state.maxScale)
+                    val centroid = event.calculateCentroid(useCurrent = false)
+                    val oldScale = state.scale
+                    val nextScale = (oldScale * zoomChange).coerceIn(state.minScale, state.maxScale)
                     state.scale = if (nextScale in 0.96f..1.04f && zoomChange == 1f) 1f else nextScale
                     if (state.scale <= 1f) {
                         state.offset = Offset.Zero
                     } else {
-                        state.offset += panChange
+                        val center = Offset(state.containerSize.width / 2f, state.containerSize.height / 2f)
+                        val focalOffset = (centroid - center) * (1f - state.scale / oldScale)
+                        state.offset += panChange + focalOffset
                         state.clampOffset()
                     }
-                    if (pointerCount >= 2 || state.scale > 1.01f) {
-                        event.changes.forEach { it.consume() }
+                    event.changes.forEach { it.consume() }
+                } else if (state.scale > 1.01f) {
+                    val panChange = event.calculatePan()
+                    if (panChange != Offset.Zero) {
+                        val prevOffset = state.offset
+                        state.offset += panChange
+                        state.clampOffset()
+                        if (state.offset != prevOffset) {
+                            event.changes.forEach { it.consume() }
+                        }
                     }
                 }
             } while (event.changes.any { it.pressed })

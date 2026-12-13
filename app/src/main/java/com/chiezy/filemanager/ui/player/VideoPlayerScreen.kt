@@ -30,6 +30,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -264,6 +265,13 @@ fun VideoPlayerScreen(
     // Modern Features State
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var videoZoomScale by remember { mutableFloatStateOf(1.0f) }
+    var videoPanX by remember { mutableFloatStateOf(0f) }
+    var videoPanY by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(currentIndex) {
+        videoZoomScale = 1.0f
+        videoPanX = 0f
+        videoPanY = 0f
+    }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var isHolding2x by remember { mutableStateOf(false) }
     var isMuted by remember { mutableStateOf(false) }
@@ -353,6 +361,9 @@ fun VideoPlayerScreen(
         while (isActive) {
             if (!isScrubbing) {
                 currentPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                if (exoPlayer.duration > 0L) {
+                    durationMs = exoPlayer.duration
+                }
             }
             delay(200)
         }
@@ -584,7 +595,17 @@ fun VideoPlayerScreen(
 
                             if (totalZoom != 1f) {
                                 videoZoomScale = (videoZoomScale * totalZoom).coerceIn(1.0f, 3.0f)
+                                if (videoZoomScale <= 1.02f) {
+                                    videoPanX = 0f
+                                    videoPanY = 0f
+                                }
                                 statusBannerText = "Zoom: ${(videoZoomScale * 100).toInt()}%"
+                            } else if (videoZoomScale > 1.02f) {
+                                val pan = event.calculatePan()
+                                val maxPanX = (size.width * (videoZoomScale - 1f)) / 2f
+                                val maxPanY = (size.height * (videoZoomScale - 1f)) / 2f
+                                videoPanX = (videoPanX + pan.x).coerceIn(-maxPanX, maxPanX)
+                                videoPanY = (videoPanY + pan.y).coerceIn(-maxPanY, maxPanY)
                             }
                             event.changes.forEach { it.consume() }
                         } else if (activePointers.size == 1 && !isPinching && !isHolding2x) {
@@ -697,6 +718,8 @@ fun VideoPlayerScreen(
                 .graphicsLayer {
                     scaleX = videoZoomScale
                     scaleY = videoZoomScale
+                    translationX = videoPanX
+                    translationY = videoPanY
                 }
         )
 
@@ -1074,12 +1097,7 @@ fun VideoPlayerScreen(
                                 exoPlayer.play()
                             }
                         },
-                        modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = videoZoomScale
-                    scaleY = videoZoomScale
-                }
+                        modifier = Modifier.fillMaxSize()
                     ) {
                         Icon(
                             imageVector = when {
@@ -1139,7 +1157,7 @@ fun VideoPlayerScreen(
                     )
 
                     ModernSeekBar(
-                        value = displayPosition.toFloat().coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f)),
+                        value = if (durationMs > 0L) displayPosition.toFloat().coerceIn(0f, durationMs.toFloat()) else 0f,
                         valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
                         onValueChange = {
                             isScrubbing = true

@@ -35,7 +35,8 @@ data class AudioPlayerState(
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isShuffle: Boolean = false,
-    val isRepeat: Boolean = false
+    val isRepeat: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF
 )
 
 object AudioPlaybackManager {
@@ -130,7 +131,8 @@ object AudioPlaybackManager {
             currentIndex = controller.currentMediaItemIndex,
             totalTracks = controller.mediaItemCount,
             isShuffle = controller.shuffleModeEnabled,
-            isRepeat = controller.repeatMode != Player.REPEAT_MODE_OFF
+            isRepeat = controller.repeatMode != Player.REPEAT_MODE_OFF,
+            repeatMode = controller.repeatMode
         )
     }
 
@@ -214,7 +216,10 @@ object AudioPlaybackManager {
             else -> Player.REPEAT_MODE_OFF
         }
         controller.repeatMode = newMode
-        _playerState.value = _playerState.value.copy(isRepeat = newMode != Player.REPEAT_MODE_OFF)
+        _playerState.value = _playerState.value.copy(
+            isRepeat = newMode != Player.REPEAT_MODE_OFF,
+            repeatMode = newMode
+        )
     }
 
     fun stop() {
