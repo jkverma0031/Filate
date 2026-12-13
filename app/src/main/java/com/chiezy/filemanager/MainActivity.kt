@@ -94,7 +94,10 @@ class MainActivity : FragmentActivity() {
             val hideMiniPlayer = currentRoute.contains("AudioPlayerRoute") ||
                     currentRoute.contains("VideoPlayerRoute") ||
                     currentRoute.contains("ImageViewerRoute") ||
-                    currentRoute.contains("PermissionGateRoute")
+                    currentRoute.contains("PermissionGateRoute") ||
+                    currentRoute.contains("HomeRoute") ||
+                    currentRoute.contains("RecentFilesRoute") ||
+                    currentRoute.contains("AllToolsRoute")
 
             // Handle incoming Open-With Intents (ACTION_VIEW / ACTION_EDIT)
             LaunchedEffect(intent) {

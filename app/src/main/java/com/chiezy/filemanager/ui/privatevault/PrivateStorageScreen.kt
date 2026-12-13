@@ -1010,9 +1010,9 @@ fun PrivateStorageScreen(
                         LazyVerticalGrid(
                             state = gridState,
                             columns = GridCells.Fixed(4),
-                            contentPadding = PaddingValues(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .shortListStretch { gridState.canScrollForward || gridState.canScrollBackward }
@@ -1030,7 +1030,6 @@ fun PrivateStorageScreen(
                                     item = item,
                                     isSelectMode = uiState.isSelectMode,
                                     isSelected = isSelected,
-                                    modifier = Modifier.animateItem(),
                                     onClick = {
                                         if (uiState.isSelectMode) {
                                             viewModel.toggleSelect(item.path)
@@ -1064,7 +1063,6 @@ fun PrivateStorageScreen(
                                     item = item,
                                     isSelectMode = uiState.isSelectMode,
                                     isSelected = isSelected,
-                                    modifier = Modifier.animateItem(),
                                     onClick = {
                                         if (uiState.isSelectMode) {
                                             viewModel.toggleSelect(item.path)

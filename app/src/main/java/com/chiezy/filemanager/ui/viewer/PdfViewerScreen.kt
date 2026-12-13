@@ -46,6 +46,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -247,6 +250,14 @@ fun PdfViewerScreen(
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var panOffsetX by remember { mutableFloatStateOf(0f) }
     var panOffsetY by remember { mutableFloatStateOf(0f) }
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val statusBarTop = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val topBarClearanceDp = androidx.compose.ui.unit.max(
+        with(density) { topBarHeightPx.toDp() },
+        statusBarTop + 72.dp
+    ) + 12.dp
     var containerWidthPx by remember { mutableFloatStateOf(1f) }
     var containerHeightPx by remember { mutableFloatStateOf(1f) }
 
@@ -416,7 +427,7 @@ fun PdfViewerScreen(
                     LazyColumn(
                         state = listState,
                         modifier = zoomModifier,
-                        contentPadding = PaddingValues(top = 116.dp, bottom = 96.dp, start = 8.dp, end = 8.dp),
+                        contentPadding = PaddingValues(top = topBarClearanceDp, bottom = 96.dp, start = 8.dp, end = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -440,7 +451,7 @@ fun PdfViewerScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(start = 8.dp, end = 8.dp, top = 116.dp, bottom = 96.dp),
+                                .padding(start = 8.dp, end = 8.dp, top = topBarClearanceDp, bottom = 96.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             PdfRenderedPageCard(
@@ -485,6 +496,7 @@ fun PdfViewerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onSizeChanged { topBarHeightPx = it.height }
                     .background(readingTheme.barBg)
                     .statusBarsPadding()
             ) {

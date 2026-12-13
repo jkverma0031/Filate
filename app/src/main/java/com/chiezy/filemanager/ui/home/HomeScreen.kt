@@ -231,7 +231,7 @@ fun HomeScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.loadData(forceRefresh = true)
+                viewModel.loadData(forceRefresh = false)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

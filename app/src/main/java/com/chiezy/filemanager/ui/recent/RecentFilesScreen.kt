@@ -309,7 +309,6 @@ fun RecentFilesScreen(
                                     item = item,
                                     isSelectMode = uiState.isSelectMode,
                                     isSelected = isSelected,
-                                    modifier = Modifier.animateItem(),
                                     onClick = {
                                         if (uiState.isSelectMode) {
                                             viewModel.toggleSelection(item.path)
@@ -355,7 +354,6 @@ fun RecentFilesScreen(
                                     item = item,
                                     isSelectMode = uiState.isSelectMode,
                                     isSelected = isSelected,
-                                    modifier = Modifier.animateItem(),
                                     onClick = {
                                         if (uiState.isSelectMode) {
                                             viewModel.toggleSelection(item.path)

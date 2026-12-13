@@ -378,14 +378,14 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
-                                    val devQuery = "market://search?q=pub:Filate"
+                                    val devQuery = "market://search?q=pub:chiezy"
                                     val storeIntent = Intent(Intent.ACTION_VIEW, Uri.parse(devQuery)).apply {
                                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                     }
                                     try {
                                         context.startActivity(storeIntent)
                                     } catch (_: Exception) {
-                                        val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/developer?id=Filate")).apply {
+                                        val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/developer?id=chiezy")).apply {
                                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                         }
                                         runCatching { context.startActivity(webIntent) }

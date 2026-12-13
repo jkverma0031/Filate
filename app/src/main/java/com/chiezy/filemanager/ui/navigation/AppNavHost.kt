@@ -74,52 +74,58 @@ import java.io.File
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val SmoothEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private val SmoothEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
 
 @Composable
 fun AppBottomNavigationBar(
     activeTab: String,
     onNavigateRecents: () -> Unit,
     onNavigateShare: () -> Unit,
-    onNavigateTools: () -> Unit
+    onNavigateTools: () -> Unit,
+    onOpenAudioPlayer: (String, Int) -> Unit = { _, _ -> }
 ) {
-    Surface(
-        shape = RectangleShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 6.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
+    Column(modifier = Modifier.fillMaxWidth()) {
+        com.chiezy.filemanager.ui.components.MiniPlayerBar(
+            onOpenPlayer = onOpenAudioPlayer
+        )
+        Surface(
+            shape = RectangleShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
-                    .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .navigationBarsPadding()
             ) {
-                NavigationBarItem(
-                    selected = activeTab == "recents",
-                    onClick = onNavigateRecents,
-                    icon = { Icon(if (activeTab == "recents") Icons.Rounded.Schedule else Icons.Outlined.Schedule, contentDescription = "Recents", modifier = Modifier.size(19.dp)) },
-                    label = { Text("Recents", fontSize = 11.sp, fontWeight = if (activeTab == "recents") FontWeight.Bold else FontWeight.Medium) }
-                )
-                NavigationBarItem(
-                    selected = activeTab == "tools",
-                    onClick = onNavigateTools,
-                    icon = { Icon(if (activeTab == "tools") Icons.Rounded.GridView else Icons.Outlined.GridView, contentDescription = "Tools", modifier = Modifier.size(19.dp)) },
-                    label = { Text("Tools", fontSize = 11.sp, fontWeight = if (activeTab == "tools") FontWeight.Bold else FontWeight.Medium) }
-                )
-                NavigationBarItem(
-                    selected = activeTab == "share",
-                    onClick = onNavigateShare,
-                    icon = { Icon(if (activeTab == "share") Icons.Rounded.SwapHoriz else Icons.Outlined.SwapHoriz, contentDescription = "Share", modifier = Modifier.size(19.dp)) },
-                    label = { Text("Share", fontSize = 11.sp, fontWeight = if (activeTab == "share") FontWeight.Bold else FontWeight.Medium) }
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NavigationBarItem(
+                        selected = activeTab == "recents",
+                        onClick = onNavigateRecents,
+                        icon = { Icon(if (activeTab == "recents") Icons.Rounded.Schedule else Icons.Outlined.Schedule, contentDescription = "Recents", modifier = Modifier.size(19.dp)) },
+                        label = { Text("Recents", fontSize = 11.sp, fontWeight = if (activeTab == "recents") FontWeight.Bold else FontWeight.Medium) }
+                    )
+                    NavigationBarItem(
+                        selected = activeTab == "tools",
+                        onClick = onNavigateTools,
+                        icon = { Icon(if (activeTab == "tools") Icons.Rounded.GridView else Icons.Outlined.GridView, contentDescription = "Tools", modifier = Modifier.size(19.dp)) },
+                        label = { Text("Tools", fontSize = 11.sp, fontWeight = if (activeTab == "tools") FontWeight.Bold else FontWeight.Medium) }
+                    )
+                    NavigationBarItem(
+                        selected = activeTab == "share",
+                        onClick = onNavigateShare,
+                        icon = { Icon(if (activeTab == "share") Icons.Rounded.SwapHoriz else Icons.Outlined.SwapHoriz, contentDescription = "Share", modifier = Modifier.size(19.dp)) },
+                        label = { Text("Share", fontSize = 11.sp, fontWeight = if (activeTab == "share") FontWeight.Bold else FontWeight.Medium) }
+                    )
+                }
             }
         }
     }
@@ -138,30 +144,30 @@ fun AppNavHost(
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(300, easing = SmoothEasing),
-                initialOffset = { (it * 0.15f).toInt() }
-            ) + fadeIn(animationSpec = tween(260, easing = SmoothEasing))
+                animationSpec = tween(280, easing = SmoothEasing),
+                initialOffset = { (it * 0.22f).toInt() }
+            ) + fadeIn(animationSpec = tween(240, easing = SmoothEasing))
         },
         exitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(300, easing = SmoothEasing),
-                targetOffset = { (-it * 0.08f).toInt() }
-            ) + fadeOut(animationSpec = tween(220, easing = SmoothEasing))
+                animationSpec = tween(280, easing = SmoothEasing),
+                targetOffset = { (-it * 0.10f).toInt() }
+            ) + fadeOut(animationSpec = tween(200))
         },
         popEnterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(300, easing = SmoothEasing),
-                initialOffset = { (-it * 0.08f).toInt() }
-            ) + fadeIn(animationSpec = tween(260, easing = SmoothEasing))
+                animationSpec = tween(280, easing = SmoothEasing),
+                initialOffset = { (-it * 0.10f).toInt() }
+            ) + fadeIn(animationSpec = tween(240, easing = SmoothEasing))
         },
         popExitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(300, easing = SmoothEasing),
-                targetOffset = { (it * 0.15f).toInt() }
-            ) + fadeOut(animationSpec = tween(220, easing = SmoothEasing))
+                animationSpec = tween(280, easing = SmoothEasing),
+                targetOffset = { (it * 0.22f).toInt() }
+            ) + fadeOut(animationSpec = tween(200))
         }
     ) {
         composable<PermissionGateRoute> {
@@ -264,7 +270,8 @@ fun AppNavHost(
                         activeTab = "home",
                         onNavigateRecents = { navController.navigateBottomTab(RecentFilesRoute) },
                         onNavigateShare = { navController.navigateBottomTab(LocalTransferRoute()) },
-                        onNavigateTools = { navController.navigateBottomTab(AllToolsRoute) }
+                        onNavigateTools = { navController.navigateBottomTab(AllToolsRoute) },
+                        onOpenAudioPlayer = { fp, idx -> navController.navigate(AudioPlayerRoute(fp, idx)) }
                     )
                 }
             )
@@ -304,16 +311,7 @@ fun AppNavHost(
             )
         }
 
-        composable<ImageViewerRoute>(
-            enterTransition = {
-                scaleIn(initialScale = 0.92f, animationSpec = tween(220, easing = SmoothEasing)) +
-                    fadeIn(animationSpec = tween(180))
-            },
-            popExitTransition = {
-                scaleOut(targetScale = 0.92f, animationSpec = tween(200, easing = SmoothEasing)) +
-                    fadeOut(animationSpec = tween(160))
-            }
-        ) { backStackEntry ->
+        composable<ImageViewerRoute> { backStackEntry ->
             val route = backStackEntry.toRoute<ImageViewerRoute>()
             ImageViewerScreen(
                 folderPath = route.folderPath,
@@ -325,16 +323,7 @@ fun AppNavHost(
             )
         }
 
-        composable<ImageEditorRoute>(
-            enterTransition = {
-                scaleIn(initialScale = 0.94f, animationSpec = tween(220, easing = SmoothEasing)) +
-                    fadeIn(animationSpec = tween(180))
-            },
-            popExitTransition = {
-                scaleOut(targetScale = 0.94f, animationSpec = tween(200, easing = SmoothEasing)) +
-                    fadeOut(animationSpec = tween(160))
-            }
-        ) { backStackEntry ->
+        composable<ImageEditorRoute> { backStackEntry ->
             val route = backStackEntry.toRoute<ImageEditorRoute>()
             ImageEditorScreen(
                 filePath = route.filePath,
@@ -375,7 +364,8 @@ fun AppNavHost(
                         activeTab = "tools",
                         onNavigateRecents = { navController.navigateBottomTab(RecentFilesRoute) },
                         onNavigateShare = { navController.navigateBottomTab(LocalTransferRoute()) },
-                        onNavigateTools = {}
+                        onNavigateTools = {},
+                        onOpenAudioPlayer = { fp, idx -> navController.navigate(AudioPlayerRoute(fp, idx)) }
                     )
                 }
             )
@@ -474,16 +464,7 @@ fun AppNavHost(
             )
         }
 
-        composable<VideoPlayerRoute>(
-            enterTransition = {
-                scaleIn(initialScale = 0.92f, animationSpec = tween(220, easing = SmoothEasing)) +
-                    fadeIn(animationSpec = tween(180))
-            },
-            popExitTransition = {
-                scaleOut(targetScale = 0.92f, animationSpec = tween(200, easing = SmoothEasing)) +
-                    fadeOut(animationSpec = tween(160))
-            }
-        ) { backStackEntry ->
+        composable<VideoPlayerRoute> { backStackEntry ->
             val route = backStackEntry.toRoute<VideoPlayerRoute>()
             VideoPlayerScreen(
                 filePath = route.filePath,
@@ -491,16 +472,7 @@ fun AppNavHost(
             )
         }
 
-        composable<PdfViewerRoute>(
-            enterTransition = {
-                scaleIn(initialScale = 0.94f, animationSpec = tween(220, easing = SmoothEasing)) +
-                    fadeIn(animationSpec = tween(180))
-            },
-            popExitTransition = {
-                scaleOut(targetScale = 0.94f, animationSpec = tween(200, easing = SmoothEasing)) +
-                    fadeOut(animationSpec = tween(160))
-            }
-        ) { backStackEntry ->
+        composable<PdfViewerRoute> { backStackEntry ->
             val route = backStackEntry.toRoute<PdfViewerRoute>()
             PdfViewerScreen(
                 filePath = route.filePath,
@@ -508,16 +480,7 @@ fun AppNavHost(
             )
         }
 
-        composable<AudioPlayerRoute>(
-            enterTransition = {
-                scaleIn(initialScale = 0.94f, animationSpec = tween(220, easing = SmoothEasing)) +
-                    fadeIn(animationSpec = tween(180))
-            },
-            popExitTransition = {
-                scaleOut(targetScale = 0.94f, animationSpec = tween(200, easing = SmoothEasing)) +
-                    fadeOut(animationSpec = tween(160))
-            }
-        ) { backStackEntry ->
+        composable<AudioPlayerRoute> { backStackEntry ->
             val route = backStackEntry.toRoute<AudioPlayerRoute>()
             AudioPlayerScreen(
                 folderPath = route.folderPath,
@@ -676,7 +639,8 @@ fun AppNavHost(
                         activeTab = "recents",
                         onNavigateRecents = {},
                         onNavigateShare = { navController.navigateBottomTab(LocalTransferRoute()) },
-                        onNavigateTools = { navController.navigateBottomTab(AllToolsRoute) }
+                        onNavigateTools = { navController.navigateBottomTab(AllToolsRoute) },
+                        onOpenAudioPlayer = { fp, idx -> navController.navigate(AudioPlayerRoute(fp, idx)) }
                     )
                 }
             )

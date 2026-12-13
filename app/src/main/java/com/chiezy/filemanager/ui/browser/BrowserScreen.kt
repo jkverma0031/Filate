@@ -177,6 +177,7 @@ fun BrowserScreen(
         if (hasInitialized) return@LaunchedEffect
         hasInitialized = true
         viewModel.setRootBoundary(initialPath)
+        kotlinx.coroutines.delay(240L)
         if (!categoryName.isNullOrEmpty()) {
             try {
                 val cat = FileCategory.valueOf(categoryName)
@@ -266,11 +267,14 @@ fun BrowserScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     TopAppBar(
                         title = {
+                            val effectivePath = uiState.currentPath.ifEmpty { initialPath }
+                            val internalRoot = remember { android.os.Environment.getExternalStorageDirectory().absolutePath }
                             Text(
                                 text = when {
                                     uiState.isZipMode -> uiState.zipFile?.name ?: "ZIP Archive"
                                     uiState.category != null -> uiState.categoryFolderName ?: uiState.category?.displayName ?: "Files"
-                                    else -> uiState.currentPath.substringAfterLast('/').ifEmpty { "Storage" }
+                                    effectivePath == internalRoot || effectivePath == "/storage/emulated/0" -> "Internal Storage"
+                                    else -> effectivePath.substringAfterLast('/').ifEmpty { "Storage" }
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
@@ -545,9 +549,9 @@ fun BrowserScreen(
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(4),
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            contentPadding = PaddingValues(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             items(uiState.zipEntries, key = { it.entryPath }) { entry ->
                                 val fakeItem = FileItem(
@@ -644,9 +648,9 @@ fun BrowserScreen(
                                 isSelectMode = uiState.isSelectMode,
                                 onSelectionChange = { viewModel.setSelection(it) }
                             ),
-                        contentPadding = PaddingValues(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        contentPadding = PaddingValues(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(
                             items = uiState.files,
@@ -658,7 +662,6 @@ fun BrowserScreen(
                                 item = item,
                                 isSelectMode = uiState.isSelectMode,
                                 isSelected = isSelected,
-                                modifier = Modifier.animateItem(),
                                 onClick = {
                                     if (uiState.isSelectMode) {
                                         viewModel.toggleSelection(item.path)
@@ -714,7 +717,6 @@ fun BrowserScreen(
                                 item = item,
                                 isSelectMode = uiState.isSelectMode,
                                 isSelected = isSelected,
-                                modifier = Modifier.animateItem(),
                                 onClick = {
                                     if (uiState.isSelectMode) {
                                         viewModel.toggleSelection(item.path)

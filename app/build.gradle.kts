@@ -14,7 +14,7 @@ android {
         applicationId = "com.chiezy.filemanager"
         minSdk = 24
         targetSdk = 37
-        versionCode = 7
+        versionCode = 8
         versionName = "2.2.0"
 
         manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"

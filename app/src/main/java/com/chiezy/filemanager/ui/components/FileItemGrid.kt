@@ -83,14 +83,7 @@ fun FileItemGrid(
         Brush.linearGradient(listOf(themeStyle.gradientStart, themeStyle.gradientEnd))
     }
 
-    val selectionScale by animateFloatAsState(
-        targetValue = if (isSelected) 0.95f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "gridSelectionScale"
-    )
+    val selectionScale = if (isSelected) 0.95f else 1f
 
     val guardedClick = {
         if (!DragSelectGuard.shouldIgnoreClick()) {
@@ -101,11 +94,16 @@ fun FileItemGrid(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = selectionScale
-                scaleY = selectionScale
-            }
-            .clip(cardShape)
+            .then(
+                if (isSelected) {
+                    Modifier.graphicsLayer {
+                        scaleX = selectionScale
+                        scaleY = selectionScale
+                    }
+                } else {
+                    Modifier
+                }
+            )
             .then(
                 if (onLongClick != null) {
                     Modifier.combinedClickable(onClick = guardedClick, onLongClick = onLongClick)
@@ -121,7 +119,14 @@ fun FileItemGrid(
                 BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
             }
         } else {
-            BorderStroke(themeStyle.cardBorderWidth, themeStyle.bevelBorderBrush())
+            BorderStroke(
+                themeStyle.cardBorderWidth,
+                if (isCustomTheme) {
+                    themeStyle.gradientStart.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+                }
+            )
         },
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) {
@@ -132,13 +137,16 @@ fun FileItemGrid(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(118.dp)
+        ) {
             if (isMedia) {
-                // ── Media Previews: Full-bleed square tile with NO file name overlay ──
+                // ── Media Previews: Full-bleed uniform tile ──
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(118.dp)
+                        .fillMaxSize()
                         .clip(cardShape)
                 ) {
                     FileThumbnail(
@@ -197,21 +205,20 @@ fun FileItemGrid(
                     }
                 }
             } else {
-                // ── Standard Folder / Document Grid Card ──
+                // ── Standard Folder / Document Grid Card (matching uniform 118.dp tile size) ──
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .fillMaxSize()
+                        .padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     FileThumbnail(
                         item = item,
-                        size = 44.dp,
+                        size = 40.dp,
                         showBackground = false,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                        modifier = Modifier.padding(bottom = 4.dp)
                     )
-
-                    Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
                         text = item.name,
@@ -221,7 +228,7 @@ fun FileItemGrid(
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 6.dp)
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     )
 
                     if (item.isDirectory && item.childCount != null) {
@@ -229,8 +236,7 @@ fun FileItemGrid(
                             text = if (item.childCount == 1) "1 item" else "${item.childCount} items",
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 4.dp)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
