@@ -74,12 +74,17 @@ class MainActivity : FragmentActivity() {
                 syncSystemNightMode(applicationContext, themeConfig.themeMode)
             }
 
+            val hasStoragePermission = remember { PermissionUtils.hasStoragePermission(applicationContext) }
             val shouldShowSubOnLaunch = remember(subscriptionState.isProActive) {
                 val prefs = com.chiezy.filemanager.data.datastore.ThemePreferences.getInstance(applicationContext)
                 prefs.recordAppOpenAndCheckIfShowSubscription() && !subscriptionState.isProActive
             }
 
-            val startDestination: Any = if (shouldShowSubOnLaunch) com.chiezy.filemanager.ui.navigation.PremiumRoute else HomeRoute
+            val startDestination: Any = when {
+                !hasStoragePermission -> PermissionGateRoute
+                shouldShowSubOnLaunch -> com.chiezy.filemanager.ui.navigation.PremiumRoute
+                else -> HomeRoute
+            }
             val navController = rememberNavController()
 
             val navBackStackEntry by navController.currentBackStackEntryAsState()
