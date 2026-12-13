@@ -7,6 +7,8 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,10 +24,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -33,20 +38,25 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -60,43 +70,56 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.documentfile.provider.DocumentFile
-import com.chiezy.filemanager.util.FormatUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val CLOUD_PREFS = "cloud_storage_prefs"
-private const val KEY_CLOUD_URIS = "connected_cloud_uris"
+private data class CloudProvider(
+    val id: String,
+    val name: String,
+    val subtitle: String,
+    val brandColor: Color
+)
 
-private fun loadConnectedCloudUris(context: Context): List<Uri> {
+private val CLOUD_PROVIDERS = listOf(
+    CloudProvider("google_drive", "Google Drive", "Access your Google Drive files & folders", Color(0xFF4285F4)),
+    CloudProvider("onedrive", "Microsoft OneDrive", "Connect your OneDrive cloud storage", Color(0xFF0078D4)),
+    CloudProvider("dropbox", "Dropbox", "Sync and manage your Dropbox files", Color(0xFF0061FF))
+)
+
+private const val CLOUD_PREFS = "cloud_storage_providers_prefs"
+
+private fun getProviderUri(context: Context, providerId: String): Uri? {
     val prefs = context.getSharedPreferences(CLOUD_PREFS, Context.MODE_PRIVATE)
-    val raw = prefs.getStringSet(KEY_CLOUD_URIS, emptySet()) ?: emptySet()
+    val raw = prefs.getString("uri_$providerId", null) ?: return null
     val persisted = context.contentResolver.persistedUriPermissions.map { it.uri.toString() }.toSet()
-    return raw.filter { it in persisted }.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+    return if (raw in persisted) runCatching { Uri.parse(raw) }.getOrNull() else null
 }
 
-private fun saveConnectedCloudUri(context: Context, uri: Uri) {
+private fun saveProviderUri(context: Context, providerId: String, uri: Uri) {
     val prefs = context.getSharedPreferences(CLOUD_PREFS, Context.MODE_PRIVATE)
-    val current = (prefs.getStringSet(KEY_CLOUD_URIS, emptySet()) ?: emptySet()).toMutableSet()
-    current.add(uri.toString())
-    prefs.edit().putStringSet(KEY_CLOUD_URIS, current).apply()
+    prefs.edit().putString("uri_$providerId", uri.toString()).apply()
 }
 
-private fun removeConnectedCloudUri(context: Context, uri: Uri) {
+private fun removeProviderUri(context: Context, providerId: String) {
     val prefs = context.getSharedPreferences(CLOUD_PREFS, Context.MODE_PRIVATE)
-    val current = (prefs.getStringSet(KEY_CLOUD_URIS, emptySet()) ?: emptySet()).toMutableSet()
-    current.remove(uri.toString())
-    prefs.edit().putStringSet(KEY_CLOUD_URIS, current).apply()
-    runCatching {
-        context.contentResolver.releasePersistableUriPermission(
-            uri,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        )
+    val raw = prefs.getString("uri_$providerId", null)
+    if (raw != null) {
+        prefs.edit().remove("uri_$providerId").apply()
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(
+                Uri.parse(raw),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
     }
 }
 
@@ -108,7 +131,9 @@ fun CloudStorageScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var connectedRoots by remember { mutableStateOf(loadConnectedCloudUris(context)) }
+    var connectingProviderId by remember { mutableStateOf<String?>(null) }
+    var activeProvider by remember { mutableStateOf<CloudProvider?>(null) }
+
     val navStack = remember { mutableStateListOf<DocumentFile>() }
     var currentEntries by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
@@ -138,7 +163,8 @@ fun CloudStorageScreen(
     val connectCloudLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
-        if (uri != null) {
+        val pId = connectingProviderId
+        if (uri != null && pId != null) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
@@ -152,13 +178,15 @@ fun CloudStorageScreen(
                     )
                 }
             }
-            saveConnectedCloudUri(context, uri)
-            connectedRoots = loadConnectedCloudUris(context)
+            saveProviderUri(context, pId, uri)
+            val provider = CLOUD_PROVIDERS.find { it.id == pId }
+            activeProvider = provider
             DocumentFile.fromTreeUri(context, uri)?.let { root ->
                 navStack.clear()
                 navStack.add(root)
             }
         }
+        connectingProviderId = null
     }
 
     val uploadFileLauncher = rememberLauncherForActivityResult(
@@ -203,7 +231,7 @@ fun CloudStorageScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = currentDir?.name ?: "Cloud Storage",
+                        text = if (activeProvider != null) "${activeProvider?.name} ${currentDir?.name?.let { "• $it" } ?: ""}" else "Cloud Storage",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.Bold
@@ -211,8 +239,11 @@ fun CloudStorageScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (navStack.isNotEmpty()) {
+                        if (navStack.size > 1) {
                             navStack.removeAt(navStack.lastIndex)
+                        } else if (navStack.size == 1) {
+                            navStack.clear()
+                            activeProvider = null
                         } else {
                             onNavigateBack()
                         }
@@ -234,125 +265,147 @@ fun CloudStorageScreen(
                     }
                 }
             )
-        },
-        floatingActionButton = {
-            if (currentDir == null) {
-                FloatingActionButton(onClick = { connectCloudLauncher.launch(null) }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Connect Cloud Drive")
-                }
-            }
         }
     ) { padding ->
         if (currentDir == null) {
-            if (connectedRoots.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Cloud,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(64.dp)
-                        )
-                        Text(
-                            text = "Connect Your Cloud Drive",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Sign in to Google Drive, OneDrive, Dropbox, or any cloud provider on your device to browse, open, rename, upload, and delete real cloud files.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(onClick = { connectCloudLauncher.launch(null) }) {
-                            Icon(Icons.Rounded.Add, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Sign In & Connect Cloud Folder")
-                        }
-                    }
+            // Providers Selection Screen (Google Drive, OneDrive, Dropbox)
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    Text(
+                        text = "Connect Your Cloud Accounts",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Sign in to view and manage your actual files in Google Drive, OneDrive, or Dropbox.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(connectedRoots, key = { it.toString() }) { rootUri ->
-                        val doc = remember(rootUri) { DocumentFile.fromTreeUri(context, rootUri) }
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (doc != null) {
-                                        navStack.clear()
-                                        navStack.add(doc)
-                                    }
-                                },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-                        ) {
+
+                items(CLOUD_PROVIDERS, key = { it.id }) { provider ->
+                    val savedUri = remember(provider.id, refreshTick) { getProviderUri(context, provider.id) }
+                    val isConnected = savedUri != null
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, if (isConnected) provider.brandColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Cloud,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(30.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = doc?.name ?: rootUri.authority ?: "Cloud Drive",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = rootUri.authority ?: "Connected Cloud Storage",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = provider.brandColor.copy(alpha = 0.16f),
+                                    modifier = Modifier.size(46.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Cloud,
+                                            contentDescription = null,
+                                            tint = provider.brandColor,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
                                 }
-                                IconButton(onClick = {
-                                    removeConnectedCloudUri(context, rootUri)
-                                    connectedRoots = loadConnectedCloudUris(context)
-                                }) {
-                                    Icon(Icons.Rounded.LinkOff, contentDescription = "Disconnect")
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = provider.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (isConnected) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = "Connected",
+                                                tint = Color(0xFF10B981),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (isConnected) "Signed in · Tap to view cloud files" else provider.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
-                        }
-                    }
-                    item {
-                        OutlinedButton(
-                            onClick = { connectCloudLauncher.launch(null) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Connect Another Cloud Account")
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (isConnected && savedUri != null) {
+                                    Button(
+                                        onClick = {
+                                            DocumentFile.fromTreeUri(context, savedUri)?.let { root ->
+                                                activeProvider = provider
+                                                navStack.clear()
+                                                navStack.add(root)
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = provider.brandColor),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("View Files", fontWeight = FontWeight.Bold)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            removeProviderUri(context, provider.id)
+                                            refreshTick++
+                                        },
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.LinkOff, contentDescription = "Sign Out", modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Sign Out")
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            connectingProviderId = provider.id
+                                            connectCloudLauncher.launch(null)
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = provider.brandColor),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Sign In to ${provider.name}", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         } else {
+            // Cloud Files & Folders Browser
             if (isLoading) {
                 Box(
                     modifier = Modifier
@@ -412,7 +465,7 @@ fun CloudStorageScreen(
                                 Icon(
                                     imageVector = if (entry.isDirectory) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile,
                                     contentDescription = null,
-                                    tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (entry.isDirectory) (activeProvider?.brandColor ?: MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(28.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))

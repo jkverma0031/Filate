@@ -138,21 +138,29 @@ fun AppNavHost(
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(220, easing = SmoothEasing),
-                initialOffset = { it / 12 }
-            ) + fadeIn(animationSpec = tween(220, easing = SmoothEasing))
+                animationSpec = tween(300, easing = SmoothEasing),
+                initialOffset = { (it * 0.15f).toInt() }
+            ) + fadeIn(animationSpec = tween(260, easing = SmoothEasing))
         },
         exitTransition = {
-            fadeOut(animationSpec = tween(220, easing = SmoothEasing))
+            slideOutOfContainer(
+                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                animationSpec = tween(300, easing = SmoothEasing),
+                targetOffset = { (-it * 0.08f).toInt() }
+            ) + fadeOut(animationSpec = tween(220, easing = SmoothEasing))
         },
         popEnterTransition = {
-            fadeIn(animationSpec = tween(220, easing = SmoothEasing))
+            slideIntoContainer(
+                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                animationSpec = tween(300, easing = SmoothEasing),
+                initialOffset = { (-it * 0.08f).toInt() }
+            ) + fadeIn(animationSpec = tween(260, easing = SmoothEasing))
         },
         popExitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(220, easing = SmoothEasing),
-                targetOffset = { it / 12 }
+                animationSpec = tween(300, easing = SmoothEasing),
+                targetOffset = { (it * 0.15f).toInt() }
             ) + fadeOut(animationSpec = tween(220, easing = SmoothEasing))
         }
     ) {

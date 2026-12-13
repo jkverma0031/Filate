@@ -416,7 +416,7 @@ fun PdfViewerScreen(
                     LazyColumn(
                         state = listState,
                         modifier = zoomModifier,
-                        contentPadding = PaddingValues(top = 96.dp, bottom = 92.dp, start = 8.dp, end = 8.dp),
+                        contentPadding = PaddingValues(top = 116.dp, bottom = 96.dp, start = 8.dp, end = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -440,7 +440,7 @@ fun PdfViewerScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(start = 8.dp, end = 8.dp, top = 96.dp, bottom = 92.dp),
+                                .padding(start = 8.dp, end = 8.dp, top = 116.dp, bottom = 96.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             PdfRenderedPageCard(
