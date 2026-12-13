@@ -194,6 +194,7 @@ fun HomeScreen(
     onNavigateToSettings: () -> Unit = {},
     onNavigateToCleaner: () -> Unit = {},
     onNavigateToPrivateStorage: () -> Unit = {},
+    onNavigateToCloudStorage: () -> Unit = {},
     onNavigateToRecentFiles: () -> Unit = {},
     onNavigateToTrash: () -> Unit = {},
     onNavigateToImageViewer: (String, Int) -> Unit = { _, _ -> },
@@ -730,7 +731,7 @@ fun HomeScreen(
                                 Toast.makeText(context, "No external storage connected", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        onCloudClick = { showCloudDialog = true },
+                        onCloudClick = onNavigateToCloudStorage,
                         onPrivateVaultClick = onNavigateToPrivateStorage
                     )
                 }

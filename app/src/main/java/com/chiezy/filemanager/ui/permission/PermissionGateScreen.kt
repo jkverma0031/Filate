@@ -87,6 +87,13 @@ fun PermissionGateScreen(
         }
     }
 
+    LaunchedEffect(hasPermission) {
+        if (!hasPermission) {
+            kotlinx.coroutines.delay(700L)
+            launchStorageRequest()
+        }
+    }
+
     val cameraOnlyLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -187,27 +194,17 @@ fun PermissionGateScreen(
 
                 PermissionItemCard(
                     icon = Icons.Default.CameraAlt,
-                    title = "Camera Access",
+                    title = "Camera Access (Optional)",
                     badge = if (hasCamera) "Granted" else "Optional",
                     isGranted = hasCamera,
-                    description = "Needed for PDF Scanning to capture document pages directly with your camera.",
-                    onClick = {
-                        if (!hasCamera) {
-                            cameraOnlyLauncher.launch(android.Manifest.permission.CAMERA)
-                        }
-                    }
+                    description = "Used for scanning documents to PDF and scanning QR or barcodes.",
+                    onClick = { }
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 Button(
-                    onClick = {
-                        if (!hasCamera && !askedCameraInFlow) {
-                            cameraThenStorageLauncher.launch(android.Manifest.permission.CAMERA)
-                        } else {
-                            launchStorageRequest()
-                        }
-                    },
+                    onClick = { launchStorageRequest() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp),

@@ -96,6 +96,7 @@ dependencies {
 
     // ZIP
     implementation(libs.zip4j)
+    implementation("androidx.documentfile:documentfile:1.0.1")
 
     // Google Play Billing & AdMob / UMP Ads
     implementation(libs.billing.ktx)

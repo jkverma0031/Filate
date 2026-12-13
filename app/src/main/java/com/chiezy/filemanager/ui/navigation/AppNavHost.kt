@@ -191,6 +191,9 @@ fun AppNavHost(
                 onNavigateToPrivateStorage = {
                     navController.navigate(PrivateStorageRoute)
                 },
+                onNavigateToCloudStorage = {
+                    navController.navigate(CloudStorageRoute)
+                },
                 onNavigateToRecentFiles = {
                     navController.navigate(RecentFilesRoute) { launchSingleTop = true }
                 },
@@ -511,6 +514,12 @@ fun AppNavHost(
             AudioPlayerScreen(
                 folderPath = route.folderPath,
                 startIndex = route.startIndex,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable<CloudStorageRoute> {
+            com.chiezy.filemanager.ui.cloud.CloudStorageScreen(
                 onNavigateBack = { navController.popBackStack() }
             )
         }

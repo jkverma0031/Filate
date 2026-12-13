@@ -64,6 +64,9 @@ data class AudioPlayerRoute(val folderPath: String, val startIndex: Int)
 object PrivateStorageRoute
 
 @Serializable
+object CloudStorageRoute
+
+@Serializable
 object CleanerRoute
 
 @Serializable
