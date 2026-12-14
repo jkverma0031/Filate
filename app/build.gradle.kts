@@ -17,7 +17,7 @@ android {
         versionCode = 8
         versionName = "2.2.0"
 
-        manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+        manifestPlaceholders["admobAppId"] = "ca-app-pub-5805686970646107~8979306230"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

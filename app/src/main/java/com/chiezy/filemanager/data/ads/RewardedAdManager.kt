@@ -14,8 +14,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 object RewardedAdManager {
-    // Official Google Sample / Test Rewarded Ad Unit ID
+    // Production Rewarded Ad Unit ID & Google Test Rewarded Ad Unit ID
+    const val PROD_REWARDED_AD_UNIT_ID = "ca-app-pub-5805686970646107/3100293598"
     const val TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+
+    private fun getRewardedAdUnitId(context: Context): String {
+        val isDebuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        return if (isDebuggable) TEST_REWARDED_AD_UNIT_ID else PROD_REWARDED_AD_UNIT_ID
+    }
 
     @Volatile
     private var rewardedAd: RewardedAd? = null
@@ -40,10 +46,11 @@ object RewardedAdManager {
 
         _isAdLoading.value = true
         val adRequest = AdRequest.Builder().build()
+        val adUnitId = getRewardedAdUnitId(context)
 
         RewardedAd.load(
             context.applicationContext,
-            TEST_REWARDED_AD_UNIT_ID,
+            adUnitId,
             adRequest,
             object : RewardedAdLoadCallback() {
                 override fun onAdLoaded(ad: RewardedAd) {
